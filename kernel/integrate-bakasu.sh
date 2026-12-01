@@ -50,7 +50,9 @@ echo "[+] BakaSU ${KSU_TAG_NAME} (${KSU_COMMIT_SHA}), version code ${KSU_VERSION
 DST="$KDIR/drivers/kernelsu"
 rm -rf "$DST"
 mkdir -p "$DST"
-cp -a "$KSU/kernel/." "$DST/"
+# -L: BakaSU symlinks kernel/include/uapi -> ../../uapi (repo root); Kleaf's
+# sandbox only sees files inside the kernel tree, so copy real files.
+cp -aL "$KSU/kernel/." "$DST/"
 # The Makefile in kernel/ is only for out-of-tree LKM builds; Kbuild takes precedence.
 
 python3 - "$DST/Kbuild" "$KSU_LOCAL_VERSION" "$KSU_TAG_NAME" "$KSU_COMMIT_SHA" "$KSU_BRANCH_NAME" <<'EOF'
