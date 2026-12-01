@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  LineageOS 24.0 for Raspberry Pi 5 with BakaSU
+
+  Raspberry Pi hardware support from KonstaKANG's Raspberry Vanilla project
+  (https://github.com/raspberry-vanilla, branch android-17.0), pinned to the
+  commits this port was made against. Use with:
+    repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 (with git-lfs)
+  and copy this file to .repo/local_manifests/ (scripts/setup-source.sh does that).
+-->
+<manifest>
+  <remote name="rpi" fetch="https://github.com/" />
+
+  <!-- Raspberry Pi 5 device, prebuilt kernel and firmware -->
+  <project path="device/brcm/rpi5" name="raspberry-vanilla/android_device_brcm_rpi5" remote="rpi" revision="9d096cdc8e21ea4ec224b4cceeb438bf7df6261e" upstream="android-17.0" >
+    <linkfile src="mkimg.sh" dest="rpi5-mkimg.sh" />
+    <linkfile src="wrimg.sh" dest="rpi5-wrimg.sh" />
+  </project>
+  <project path="device/brcm/rpi5-kernel" name="raspberry-vanilla/android_device_brcm_rpi5-kernel" remote="rpi" revision="f487cd7c4c9c8c584bebb839e55aa0b981e46790" upstream="android-17.0" />
+  <project path="vendor/brcm" name="raspberry-vanilla/proprietary_vendor_brcm" remote="rpi" revision="03a43fd3996f221fd8ae5ea15b1630dd454a1734" upstream="android-17.0" />
+
+  <!-- Audio -->
+  <project path="external/alsa-lib" name="raspberry-vanilla/android_external_alsa-lib" remote="rpi" revision="f96b1e2a85095768ebe6d2b17a521f4dcf9bfc24" upstream="android-17.0" />
+  <project path="external/alsa-utils" name="raspberry-vanilla/android_external_alsa-utils" remote="rpi" revision="6a4bf9f6b944bc618e30f7da9ef8978dbd75d0bd" upstream="android-17.0" />
+
+  <!-- Camera -->
+  <remove-project name="platform/external/libcamera" />
+  <project path="external/libcamera" name="raspberry-vanilla/android_external_libcamera" remote="rpi" revision="793e81e7733acb008e1e96ca67d95f1bcc7a6bf6" upstream="android-17.0" />
+  <project path="external/libpisp" name="raspberry-vanilla/android_external_libpisp" remote="rpi" revision="a3e55cddde9b7fd0409143bd4dc7ce7aaf737c4b" upstream="android-17.0" />
+  <project path="external/libyuv_chromium" name="raspberry-vanilla/android_external_libyuv_chromium" remote="rpi" revision="0e419c1b22c4f8827205ffcd8e53e3bd8edd8d34" upstream="android-17.0" />
+
+  <!-- FFmpeg -->
+  <remove-project name="platform/external/libudev-zero" />
+  <project path="external/ffmpeg" name="raspberry-vanilla/android_external_ffmpeg" remote="rpi" revision="332ea8e9fdefaf208ce0920758463eccf4c64345" upstream="android-17.0" />
+  <project path="external/ffmpeg_codec2" name="raspberry-vanilla/android_external_ffmpeg_codec2" remote="rpi" revision="1cb7fcee97f3cedd46857f3cd8354777bed307b2" upstream="android-17.0" />
+  <project path="external/libudev-zero" name="raspberry-vanilla/android_external_libudev-zero" remote="rpi" revision="6f093b428ecae5138654b61d7f29871cef8739dc" upstream="android-17.0" />
+
+  <!-- Graphics -->
+  <remove-project name="platform/external/drm_hwcomposer" />
+  <remove-project name="platform/external/minigbm" />
+  <project path="external/drm_hwcomposer" name="raspberry-vanilla/android_external_drm_hwcomposer" remote="rpi" revision="36ed0815cdd3f24fdeed936e7c20306a1585e83d" upstream="android-17.0" />
+  <project path="external/mesa3d-rpi" name="raspberry-vanilla/android_external_mesa3d-rpi" remote="rpi" revision="243fdf17095f3ce8a64600b1e59025cfa430c0ae" upstream="android-17.0" />
+  <project path="external/minigbm" name="raspberry-vanilla/android_external_minigbm" remote="rpi" revision="18c5217fea788ae440f6640aa556071142ba98c9" upstream="android-17.0" />
+
+  <!-- ninja-to-soong -->
+  <remove-project name="platform/external/rust/ninja-to-soong" />
+  <project path="external/rust/ninja-to-soong" name="raspberry-vanilla/android_external_rust_ninja-to-soong" remote="rpi" revision="8511d7b30c4a990d1466173189061d53e3132f05" upstream="android-17.0" />
+
+  <!-- v4l2_codec2 (replaces the LineageOS fork) -->
+  <remove-project name="LineageOS/android_external_v4l2_codec2" />
+  <project path="external/v4l2_codec2" name="raspberry-vanilla/android_external_v4l2_codec2" remote="rpi" revision="eb594b7f46997c7d5f3fe8bf36011b507b0746dc" upstream="android-17.0" />
+
+  <!-- Utilities -->
+  <remove-project name="platform/external/v4l-utils" />
+  <project path="external/raspberrypi-utils" name="raspberry-vanilla/android_external_raspberrypi-utils" remote="rpi" revision="09032c316410d7475f78e4a0092d0f62ad81d8e9" upstream="android-17.0" />
+  <project path="external/v4l-utils" name="raspberry-vanilla/android_external_v4l-utils" remote="rpi" revision="b9a68f0b37250f57b7b61becb37250d668693324" upstream="android-17.0" />
+
+</manifest>

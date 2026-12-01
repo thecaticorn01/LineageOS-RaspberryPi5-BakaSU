@@ -1,0 +1,384 @@
+From bd186040764cda8d4dcf083da5c77c7784851066 Mon Sep 17 00:00:00 2001
+From: LineageOS-RaspberryPi5-BakaSU <noreply@localhost>
+Date: Tue, 1 Dec 2026 20:54:15 +0000
+Subject: [PATCH] rpi5: add LineageOS 24.0 product with LineageOS recovery
+
+* lineage_rpi5: LineageOS wifi-only tablet product (breakfast rpi5)
+* Use the prebuilt BakaSU kernel through TARGET_PREBUILT_KERNEL
+* Build LineageOS recovery as ramdisk-recovery.img inside the FAT
+  boot partition; firmware selects it via tryboot.txt (one-shot,
+  set by the kernel on 'reboot recovery') or by holding GPIO21 low
+* Add misc partition (p8) for the bootloader control block so
+  recovery commands, factory reset and OTA from the updater work
+* Grow system to 4096M and vendor to 512M for LineageOS
+---
+ AndroidProducts.mk             |  2 +
+ BoardConfig.mk                 | 18 +++++++--
+ boot/config.txt                |  8 ++++
+ boot/tryboot.txt               |  5 +++
+ device.mk                      |  8 +++-
+ lineage_rpi5.mk                | 68 ++++++++++++++++++++++++++++++++++
+ mkbootimg.mk                   | 26 ++++++++++---
+ mkimg.sh                       | 20 +++++++---
+ ramdisk/fstab.rpi5             |  1 +
+ recovery/init.recovery.rpi5.rc | 23 ++++++++++++
+ recovery/recovery.fstab        | 15 ++++++++
+ 11 files changed, 178 insertions(+), 16 deletions(-)
+ create mode 100644 boot/tryboot.txt
+ create mode 100644 lineage_rpi5.mk
+ create mode 100644 recovery/init.recovery.rpi5.rc
+ create mode 100644 recovery/recovery.fstab
+
+diff --git a/AndroidProducts.mk b/AndroidProducts.mk
+index 436a0d5..76624e7 100644
+--- a/AndroidProducts.mk
++++ b/AndroidProducts.mk
+@@ -5,11 +5,13 @@
+ #
+ 
+ PRODUCT_MAKEFILES := \
++    $(LOCAL_DIR)/lineage_rpi5.mk \
+     $(LOCAL_DIR)/aosp_rpi5.mk \
+     $(LOCAL_DIR)/aosp_rpi5_car.mk \
+     $(LOCAL_DIR)/aosp_rpi5_tv.mk
+ 
+ COMMON_LUNCH_CHOICES := \
++    lineage_rpi5-cp2a-userdebug \
+     aosp_rpi5-trunk_staging-userdebug \
+     aosp_rpi5_car-trunk_staging-userdebug \
+     aosp_rpi5_tv-trunk_staging-userdebug
+diff --git a/BoardConfig.mk b/BoardConfig.mk
+index 5d216d0..0f43bd4 100644
+--- a/BoardConfig.mk
++++ b/BoardConfig.mk
+@@ -26,7 +26,11 @@ TARGET_SCREEN_DENSITY := 240
+ BOARD_CUSTOM_BOOTIMG := true
+ BOARD_CUSTOM_BOOTIMG_MK := $(DEVICE_PATH)/mkbootimg.mk
+ BOARD_KERNEL_CMDLINE := console=ttyAMA10,115200 androidboot.hardware=rpi5 androidboot.verifiedbootstate=orange
++BOARD_KERNEL_IMAGE_NAME := Image
+ TARGET_BOOTS_16K := true
++# Prebuilt kernel (raspberry-vanilla android_kernel_brcm_rpi + BakaSU), built
++# with kernel/build-kernel.sh from LineageOS-RaspberryPi5-BakaSU.
++TARGET_PREBUILT_KERNEL := device/brcm/rpi5-kernel/Image
+ 
+ # Manifest
+ DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE := $(DEVICE_PATH)/framework_compatibility_matrix.xml
+@@ -38,9 +42,10 @@ BOARD_FLASH_BLOCK_SIZE := 4096
+ BOARD_USES_METADATA_PARTITION := true
+ BOARD_BOOTIMAGE_PARTITION_SIZE := 134217728 # 128M
+ BOARD_METADATAIMAGE_PARTITION_SIZE := 16777216 # 16M
+-BOARD_SYSTEMIMAGE_PARTITION_SIZE := 3221225472 # 3072M
++BOARD_RECOVERYIMAGE_PARTITION_SIZE := 67108864 # 64M (recovery ramdisk lives in boot partition)
++BOARD_SYSTEMIMAGE_PARTITION_SIZE := 4294967296 # 4096M
+ BOARD_USERDATAIMAGE_PARTITION_SIZE := 134217728 # 128M
+-BOARD_VENDORIMAGE_PARTITION_SIZE := 402653184 # 384M
++BOARD_VENDORIMAGE_PARTITION_SIZE := 536870912 # 512M
+ BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := ext4
+ TARGET_USERIMAGES_SPARSE_EXT_DISABLED := true
+ TARGET_USERIMAGES_USE_EXT4 := true
+@@ -53,7 +58,14 @@ TARGET_BOOTLOADER_BOARD_NAME := bcm2712
+ TARGET_VENDOR_PROP += $(DEVICE_PATH)/vendor.prop
+ 
+ # Recovery
+-TARGET_NO_RECOVERY := true
++# LineageOS recovery is built as a separate ramdisk (ramdisk-recovery.img) that
++# is stored in the FAT boot partition next to ramdisk.img. The Raspberry Pi
++# firmware selects it through tryboot.txt (one-shot, set by the kernel on
++# "reboot recovery") or when GPIO21 is held low at power-on; see boot/.
++BOARD_USES_FULL_RECOVERY_IMAGE := true
++TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/recovery/recovery.fstab
++TARGET_RECOVERY_PIXEL_FORMAT := RGBX_8888
++TARGET_USERIMAGES_USE_F2FS := false
+ 
+ # SELinux
+ BOARD_SEPOLICY_DIRS += device/brcm/rpi5/sepolicy
+diff --git a/boot/config.txt b/boot/config.txt
+index 250105d..44cd3c5 100644
+--- a/boot/config.txt
++++ b/boot/config.txt
+@@ -4,6 +4,14 @@ kernel=Image
+ # Ramdisk
+ initramfs ramdisk.img followkernel
+ 
++# LineageOS recovery
++# Hold GPIO21 low (e.g. a button to GND) while powering on to boot recovery.
++# "reboot recovery" from Android uses tryboot.txt instead (one-shot).
++gpio=21=ip,pu
++[gpio21=0]
++initramfs ramdisk-recovery.img followkernel
++[all]
++
+ # Camera
+ camera_auto_detect=1
+ 
+diff --git a/boot/tryboot.txt b/boot/tryboot.txt
+new file mode 100644
+index 0000000..caa1c1c
+--- /dev/null
++++ b/boot/tryboot.txt
+@@ -0,0 +1,5 @@
++# One-shot boot configuration used by the firmware after "reboot recovery"
++# (the kernel sets the tryboot flag, see kernel/patches in
++# LineageOS-RaspberryPi5-BakaSU). The next normal reboot uses config.txt again.
++include config.txt
++initramfs ramdisk-recovery.img followkernel
+diff --git a/device.mk b/device.mk
+index 32ce1ea..2bf46fd 100644
+--- a/device.mk
++++ b/device.mk
+@@ -109,8 +109,8 @@ PRODUCT_PACKAGES += \
+     com.android.hardware.health.rpi
+ 
+ # Kernel
+-PRODUCT_COPY_FILES += \
+-    $(DEVICE_PATH)-kernel/Image:$(PRODUCT_OUT)/kernel
++# $(PRODUCT_OUT)/kernel is installed from TARGET_PREBUILT_KERNEL by
++# vendor/lineage/build/tasks/kernel.mk.
+ 
+ # Keymint
+ PRODUCT_PACKAGES += \
+@@ -142,6 +142,10 @@ PRODUCT_COPY_FILES += \
+     $(DEVICE_PATH)/ramdisk/init.rpi5.usb.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.rpi5.usb.rc \
+     $(DEVICE_PATH)/ramdisk/ueventd.rpi5.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
+ 
++# Recovery
++PRODUCT_COPY_FILES += \
++    $(DEVICE_PATH)/recovery/init.recovery.rpi5.rc:$(TARGET_COPY_OUT_RECOVERY)/root/init.recovery.rpi5.rc
++
+ # Seccomp
+ PRODUCT_COPY_FILES += \
+     $(DEVICE_PATH)/seccomp_policy/mediacodec.policy:$(TARGET_COPY_OUT_VENDOR)/etc/seccomp_policy/mediacodec.policy \
+diff --git a/lineage_rpi5.mk b/lineage_rpi5.mk
+new file mode 100644
+index 0000000..fdfdd6c
+--- /dev/null
++++ b/lineage_rpi5.mk
+@@ -0,0 +1,68 @@
++#
++# Copyright (C) 2021-2023 KonstaKANG
++# Copyright (C) 2026 LineageOS-RaspberryPi5-BakaSU
++#
++# SPDX-License-Identifier: Apache-2.0
++#
++
++DEVICE_PATH := device/brcm/rpi5
++
++# Inherit device configuration
++$(call inherit-product, $(DEVICE_PATH)/device.mk)
++
++PRODUCT_AAPT_CONFIG := normal mdpi hdpi
++PRODUCT_AAPT_PREF_CONFIG := hdpi
++PRODUCT_CHARACTERISTICS := tablet,nosdcard
++
++$(call inherit-product, $(SRC_TARGET_DIR)/product/full_base.mk)
++
++# Inherit some common LineageOS stuff (wifi-only tablet).
++$(call inherit-product, vendor/lineage/config/common_full_tablet_wifionly.mk)
++
++# BakaSU root manager (vendor/bakasu, from LineageOS-RaspberryPi5-BakaSU)
++$(call inherit-product-if-exists, vendor/bakasu/bakasu.mk)
++
++# Freeform windows
++PRODUCT_COPY_FILES += \
++    frameworks/native/data/etc/android.software.freeform_window_management.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.freeform_window_management.xml
++
++# Keylayout
++PRODUCT_PACKAGES += \
++    generic_keylayout_rpi
++
++$(call soong_config_set_bool,rpi_keylayout,use_generic_keylayout_rpi,true)
++
++# Large screen
++$(call inherit-product, $(SRC_TARGET_DIR)/product/large_screen_common.mk)
++
++# Lockscreen
++PRODUCT_VENDOR_PROPERTIES += \
++    ro.lockscreen.disable.default=true
++
++# Overlays
++PRODUCT_PACKAGES += \
++    AndroidRpiOverlay \
++    BluetoothRpiOverlay \
++    SettingsProviderRpiOverlay \
++    SettingsRpiOverlay \
++    SystemUIRpiOverlay \
++    WifiRpiOverlay
++
++# Permissions
++PRODUCT_COPY_FILES += \
++    frameworks/native/data/etc/tablet_core_hardware.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/tablet_core_hardware.xml
++
++# Boot animation
++TARGET_SCREEN_HEIGHT := 1080
++TARGET_SCREEN_WIDTH := 1920
++
++# Device identifier. This must come after all inclusions.
++PRODUCT_DEVICE := rpi5
++PRODUCT_NAME := lineage_rpi5
++PRODUCT_BRAND := Raspberry
++PRODUCT_MODEL := Raspberry Pi 5
++PRODUCT_MANUFACTURER := Raspberry
++
++PRODUCT_BUILD_PROP_OVERRIDES += \
++    DeviceName=rpi5 \
++    DeviceProduct=rpi5
+diff --git a/mkbootimg.mk b/mkbootimg.mk
+index 80be713..4fa1d46 100644
+--- a/mkbootimg.mk
++++ b/mkbootimg.mk
+@@ -1,5 +1,6 @@
+ #
+ # Copyright (C) 2021-2022 KonstaKANG
++# Copyright (C) 2026 LineageOS-RaspberryPi5-BakaSU
+ #
+ # SPDX-License-Identifier: Apache-2.0
+ #
+@@ -11,14 +12,29 @@ BOOT_FILES := $(wildcard $(DEVICE_PATH)/boot/*)
+ KERNEL_FILES := $(KERNEL_PATH)/Image $(wildcard $(KERNEL_PATH)/bcm2712*.dtb)
+ KERNEL_OVERLAY_FILES := $(wildcard $(KERNEL_PATH)/overlays/*)
+ 
+-$(INSTALLED_BOOTIMAGE_TARGET): $(BOOT_FILES) $(INSTALLED_RAMDISK_TARGET) $(KERNEL_FILES) $(KERNEL_OVERLAY_FILES)
++# The Raspberry Pi firmware boots straight from the FAT32 boot partition, so
++# boot.img is a FAT32 filesystem image holding the kernel, device trees,
++# overlays, config.txt and both ramdisks:
++#   ramdisk.img          - Android first stage ramdisk (normal boot)
++#   ramdisk-recovery.img - LineageOS recovery (selected by tryboot.txt / GPIO21)
++$(INSTALLED_BOOTIMAGE_TARGET): $(BOOT_FILES) $(INSTALLED_RAMDISK_TARGET) $(recovery_ramdisk) $(KERNEL_FILES) $(KERNEL_OVERLAY_FILES)
+ 	$(call pretty,"Target boot image: $@")
++	rm -f $@
+ 	dd if=/dev/zero of=$@ bs=1M count=128
+ 	mkfs.fat -F 32 -n "boot" $@
+ 	mmd -i $@ overlays
+ 	echo $(BOARD_KERNEL_CMDLINE) > $(PRODUCT_OUT)/cmdline.txt
+ 	mcopy -i $@ $(PRODUCT_OUT)/cmdline.txt ::
+-	mcopy -i $@ $(PRODUCT_OUT)/ramdisk.img ::
+-	$(foreach FILE,$(BOOT_FILES),$(shell mcopy -i $@ $(FILE) ::))
+-	$(foreach FILE,$(KERNEL_FILES),$(shell mcopy -i $@ $(FILE) ::))
+-	$(foreach FILE,$(KERNEL_OVERLAY_FILES),$(shell mcopy -i $@ $(FILE) ::overlays))
++	mcopy -i $@ $(INSTALLED_RAMDISK_TARGET) ::ramdisk.img
++	mcopy -i $@ $(recovery_ramdisk) ::ramdisk-recovery.img
++	$(foreach FILE,$(BOOT_FILES),mcopy -i $@ $(FILE) :: &&) true
++	$(foreach FILE,$(KERNEL_FILES),mcopy -i $@ $(FILE) :: &&) true
++	$(foreach FILE,$(KERNEL_OVERLAY_FILES),mcopy -i $@ $(FILE) ::overlays &&) true
++	$(call assert-max-image-size,$@,$(BOARD_BOOTIMAGE_PARTITION_SIZE))
++
++# There is no recovery partition: recovery.img is just the recovery ramdisk.
++# It is shipped inside boot.img (above) and is only kept as a standalone file
++# for target-files / OTA packaging (BOARD_USES_FULL_RECOVERY_IMAGE).
++$(INSTALLED_RECOVERYIMAGE_TARGET): $(recovery_ramdisk)
++	$(call pretty,"Target recovery image: $@")
++	cp $(recovery_ramdisk) $@
+diff --git a/mkimg.sh b/mkimg.sh
+index 69a4290..698ab4a 100755
+--- a/mkimg.sh
++++ b/mkimg.sh
+@@ -25,17 +25,18 @@ for PARTITION in "boot" "system" "vendor"; do
+   fi
+ done
+ 
+-VERSION=RaspberryVanillaAOSP17
++VERSION=lineage-${LINEAGE_VERSION_MAJOR:-24}.0
+ DATE=$(date +%Y%m%d)
+-TARGET=$(echo ${TARGET_PRODUCT} | sed 's/^aosp_//')
+-IMGNAME=${VERSION}-${DATE}-${TARGET}.img
++TARGET=$(echo ${TARGET_PRODUCT} | sed 's/^lineage_//; s/^aosp_//')
++IMGNAME=${VERSION}-${DATE}-UNOFFICIAL-BakaSU-${TARGET}.img
+ IMGSIZE=15360000000
+ 
+ BOOT_PARTITION_SIZE=128
+-SYSTEM_PARTITION_SIZE=3072
+-VENDOR_PARTITION_SIZE=384
++SYSTEM_PARTITION_SIZE=4096
++VENDOR_PARTITION_SIZE=512
+ METADATA_PARTITION_SIZE=16
+-EXTENDED_PARTITION_SIZE=$((${SYSTEM_PARTITION_SIZE}+${VENDOR_PARTITION_SIZE}+${METADATA_PARTITION_SIZE}+4))
++MISC_PARTITION_SIZE=4
++EXTENDED_PARTITION_SIZE=$((${SYSTEM_PARTITION_SIZE}+${VENDOR_PARTITION_SIZE}+${METADATA_PARTITION_SIZE}+${MISC_PARTITION_SIZE}+5))
+ 
+ if [ -f ${ANDROID_PRODUCT_OUT}/${IMGNAME} ]; then
+   exit_with_error "${ANDROID_PRODUCT_OUT}/${IMGNAME} already exists!"
+@@ -76,6 +77,11 @@ echo l
+ echo
+ echo +${METADATA_PARTITION_SIZE}M
+ 
++echo n
++echo l
++echo
++echo +${MISC_PARTITION_SIZE}M
++
+ echo n
+ echo p
+ echo 3
+@@ -105,6 +111,8 @@ echo "Copying system..."
+ sudo dd if=${ANDROID_PRODUCT_OUT}/system.img of=/dev/mapper/${LOOPDEV}p5 bs=1M
+ echo "Copying vendor..."
+ sudo dd if=${ANDROID_PRODUCT_OUT}/vendor.img of=/dev/mapper/${LOOPDEV}p6 bs=1M
++echo "Clearing misc..."
++sudo dd if=/dev/zero of=/dev/mapper/${LOOPDEV}p8 bs=1M count=${MISC_PARTITION_SIZE}
+ echo "Creating metadata..."
+ sudo mkfs.ext4 /dev/mapper/${LOOPDEV}p7 -I 512 -L metadata
+ echo "Creating userdata..."
+diff --git a/ramdisk/fstab.rpi5 b/ramdisk/fstab.rpi5
+index 21d8468..3fa9760 100644
+--- a/ramdisk/fstab.rpi5
++++ b/ramdisk/fstab.rpi5
+@@ -7,5 +7,6 @@
+ /dev/block/mmcblk0p6                       /vendor      ext4    ro,barrier=1                       wait,first_stage_mount
+ /dev/block/mmcblk0p7                       /metadata    ext4    nodev,noatime,nosuid               wait,check,formattable,first_stage_mount
+ /dev/block/mmcblk0p3                       /data        ext4    nodev,noatime,nosuid,errors=panic  wait,check,formattable,quota
++/dev/block/mmcblk0p8                       /misc        emmc    defaults                           defaults
+ /devices/platform/axi/*.pcie/*.usb/*/usb*  auto         auto    defaults                           voldmanaged=usb:auto
+ /devices/platform/axi/*.usb/usb*           auto         auto    defaults                           voldmanaged=usb:auto
+diff --git a/recovery/init.recovery.rpi5.rc b/recovery/init.recovery.rpi5.rc
+new file mode 100644
+index 0000000..f53181b
+--- /dev/null
++++ b/recovery/init.recovery.rpi5.rc
+@@ -0,0 +1,23 @@
++#
++# LineageOS recovery init for Raspberry Pi 5
++#
++
++on fs
++    # USB gadget (USB-C port in peripheral mode, dtoverlay=dwc2) for adb / sideload
++    mount configfs none /config
++    mkdir /config/usb_gadget/g1 0770
++    mkdir /config/usb_gadget/g1/strings/0x409 0770
++    write /config/usb_gadget/g1/bcdUSB 0x0200
++    write /config/usb_gadget/g1/idVendor 0x18d1
++    write /config/usb_gadget/g1/idProduct 0xd001
++    write /config/usb_gadget/g1/strings/0x409/serialnumber ${ro.serialno}
++    write /config/usb_gadget/g1/strings/0x409/manufacturer "Raspberry"
++    write /config/usb_gadget/g1/strings/0x409/product "Pi 5"
++    mkdir /config/usb_gadget/g1/functions/ffs.adb
++    mkdir /config/usb_gadget/g1/functions/ffs.fastboot
++    mkdir /config/usb_gadget/g1/configs/b.1 0777
++    mkdir /config/usb_gadget/g1/configs/b.1/strings/0x409 0770
++    write /config/usb_gadget/g1/configs/b.1/MaxPower 500
++    # dwc2 gadget controller on the BCM2712 USB-C port
++    setprop sys.usb.controller 1000480000.usb
++    setprop sys.usb.configfs 1
+diff --git a/recovery/recovery.fstab b/recovery/recovery.fstab
+new file mode 100644
+index 0000000..5446540
+--- /dev/null
++++ b/recovery/recovery.fstab
+@@ -0,0 +1,15 @@
++# LineageOS recovery fstab for Raspberry Pi 5 (SD card layout created by mkimg.sh)
++#
++# p1 boot (FAT32: firmware, kernel, ramdisk.img, ramdisk-recovery.img, config.txt)
++# p2 extended -> p5 system, p6 vendor, p7 metadata, p8 misc
++# p3 userdata
++
++#<src>                                     <mnt_point>  <type>  <mnt_flags and options>            <fs_mgr_flags>
++/dev/block/mmcblk0p1                       /boot        emmc    defaults                           defaults
++/dev/block/mmcblk0p5                       /system      ext4    ro,barrier=1                       wait
++/dev/block/mmcblk0p6                       /vendor      ext4    ro,barrier=1                       wait
++/dev/block/mmcblk0p7                       /metadata    ext4    nodev,noatime,nosuid               wait,check,formattable
++/dev/block/mmcblk0p3                       /data        ext4    nodev,noatime,nosuid               wait,check,formattable,quota
++/dev/block/mmcblk0p8                       /misc        emmc    defaults                           defaults
++/devices/platform/axi/*.pcie/*.usb/*/usb*  auto         auto    defaults                           voldmanaged=usb:auto
++/devices/platform/axi/*.usb/usb*           auto         auto    defaults                           voldmanaged=usb:auto
+-- 
+2.43.0
+

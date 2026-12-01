@@ -1,0 +1,30 @@
+From bb2499b7bb8561e30b78445d2974b1efe24d44cb Mon Sep 17 00:00:00 2001
+From: LineageOS-RaspberryPi5-BakaSU <noreply@localhost>
+Date: Tue, 1 Dec 2026 20:56:41 +0000
+Subject: [PATCH] rpi: allow host tools for custom FAT boot image
+
+mkbootimg.mk of device/brcm/rpi5 builds boot.img as a FAT32 image with
+mkfs.fat and mtools (mcopy, mmd).
+
+Based on Raspberry Vanilla commits by Konsta.
+---
+ ui/build/paths/config.go | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/ui/build/paths/config.go b/ui/build/paths/config.go
+index 4af7d70..d651733 100644
+--- a/ui/build/paths/config.go
++++ b/ui/build/paths/config.go
+@@ -100,6 +100,9 @@ var Configuration = map[string]PathConfig{
+ 	"java":        Allowed,
+ 	"javap":       Allowed,
+ 	"lsof":        Allowed,
++	"mcopy":       Allowed,
++	"mkfs.fat":    Allowed,
++	"mmd":         Allowed,
+ 	"openssl":     Allowed,
+ 	"perl":        Log,
+ 	"pstree":      Allowed,
+-- 
+2.43.0
+

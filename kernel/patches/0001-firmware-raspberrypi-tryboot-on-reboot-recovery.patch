@@ -1,0 +1,39 @@
+diff --git a/drivers/firmware/Kconfig b/drivers/firmware/Kconfig
+index 37359a5de..37810463e 100644
+--- a/drivers/firmware/Kconfig
++++ b/drivers/firmware/Kconfig
+@@ -119,6 +119,16 @@ config RASPBERRYPI_FIRMWARE
+ 	  This option enables support for communicating with the firmware on the
+ 	  Raspberry Pi.
+ 
++config ANDROID_RPI_RECOVERY_TRYBOOT
++	bool "Boot tryboot.txt when Android reboots to recovery"
++	depends on RASPBERRYPI_FIRMWARE
++	default y
++	help
++	  Set the firmware's one-shot tryboot flag when the reboot command is
++	  "recovery" (or "sideload*"), so the next boot reads tryboot.txt
++	  instead of config.txt. Android images for Raspberry Pi use
++	  tryboot.txt to load the recovery ramdisk.
++
+ config FIRMWARE_RP1
+ 	tristate "RP1 Firmware Driver"
+ 	depends on MBOX_RP1
+diff --git a/drivers/firmware/raspberrypi.c b/drivers/firmware/raspberrypi.c
+index 3f68315d1..5007b0143 100644
+--- a/drivers/firmware/raspberrypi.c
++++ b/drivers/firmware/raspberrypi.c
+@@ -213,6 +213,13 @@ static int rpi_firmware_notify_reboot(struct notifier_block *nb,
+ 	if (data && strstr(data, " tryboot"))
+ 		reboot_flags |= 0x1;
+ 
++	// Android: "reboot recovery" (and "reboot sideload*") boot the
++	// one-shot tryboot.txt, which selects the recovery ramdisk.
++	if (IS_ENABLED(CONFIG_ANDROID_RPI_RECOVERY_TRYBOOT) && data &&
++	    (!strcmp(data, "recovery") || !strncmp(data, "recovery,", 9) ||
++	     !strncmp(data, "sideload", 8)))
++		reboot_flags |= 0x1;
++
+ 	// The mailbox might have been called earlier, directly via vcmailbox
+ 	// so only overwrite if reboot flags are passed to the reboot command.
+ 	if (reboot_flags)
