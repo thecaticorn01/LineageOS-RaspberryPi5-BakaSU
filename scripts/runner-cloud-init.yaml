@@ -1,0 +1,90 @@
+#cloud-config
+#
+# Turns a fresh Ubuntu 24.04 cloud server into a GitHub Actions self-hosted
+# runner for the "LineageOS ROM" workflow. Paste this as "User data" /
+# "Cloud config" when creating the server (see docs/GITHUB-ACTIONS.md).
+#
+# Before pasting, replace the TOKEN below with the registration token from
+# GitHub: repository Settings -> Actions -> Runners -> New self-hosted runner.
+# The token expires after 1 hour.
+#
+# Recommended server: Ubuntu 24.04, x86-64, >= 16 vCPU, >= 32 GB RAM (64 GB
+# better), >= 300 GB disk.
+
+write_files:
+  - path: /etc/lineage-runner.env
+    permissions: "0600"
+    content: |
+      REPO_URL=https://github.com/thecaticorn01/LineageOS-RaspberryPi5-BakaSU
+      TOKEN=PASTE_RUNNER_TOKEN_HERE
+      LABELS=lineage-builder
+
+users:
+  - default
+  - name: builder
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+
+swap:
+  filename: /swapfile
+  size: 32G
+
+package_update: true
+packages:
+  - bc
+  - bison
+  - build-essential
+  - ccache
+  - curl
+  - flex
+  - g++-multilib
+  - gcc-multilib
+  - git
+  - git-lfs
+  - gnupg
+  - gperf
+  - imagemagick
+  - jq
+  - lib32readline-dev
+  - lib32z1-dev
+  - libdw-dev
+  - libelf-dev
+  - lz4
+  - libsdl1.2-dev
+  - libssl-dev
+  - libxml2
+  - libxml2-utils
+  - lzop
+  - pngcrush
+  - protobuf-compiler
+  - python3-protobuf
+  - rsync
+  - schedtool
+  - squashfs-tools
+  - xsltproc
+  - zip
+  - unzip
+  - zlib1g-dev
+  - xz-utils
+  - dosfstools
+  - mtools
+  - e2fsprogs
+  - fdisk
+  - kpartx
+
+runcmd:
+  - |
+    set -e
+    . /etc/lineage-runner.env
+    VER=$(curl -fsSL https://api.github.com/repos/actions/runner/releases/latest | jq -r .tag_name | sed 's/^v//')
+    mkdir -p /home/builder/actions-runner
+    cd /home/builder/actions-runner
+    curl -fsSL -o runner.tgz "https://github.com/actions/runner/releases/download/v${VER}/actions-runner-linux-x64-${VER}.tar.gz"
+    tar xzf runner.tgz && rm runner.tgz
+    chown -R builder:builder /home/builder
+    ./bin/installdependencies.sh
+    sudo -u builder ./config.sh --unattended --url "$REPO_URL" --token "$TOKEN" \
+      --labels "$LABELS" --name "$(hostname)-lineage" --work _work --replace
+    ./svc.sh install builder
+    ./svc.sh start
+    rm -f /etc/lineage-runner.env

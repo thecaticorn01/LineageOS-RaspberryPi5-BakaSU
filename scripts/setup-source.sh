@@ -8,10 +8,11 @@
 #   4. install the BakaSU kernel into device/brcm/rpi5-kernel
 #   5. install vendor/bakasu (optional manager app)
 #
-# Usage: scripts/setup-source.sh [-s <srcdir>] [-k <kernel-dir>] [-j <jobs>] [--no-sync] [--no-manager]
+# Usage: scripts/setup-source.sh [-s <srcdir>] [-k <kernel-dir>] [-j <jobs>] [--shallow] [--no-sync] [--no-manager]
 #   -s  LineageOS source tree        (default: ./lineage)
 #   -k  BakaSU kernel to install     (default: ./out/rpi5-kernel, from
 #       kernel/build-kernel.sh, or the prebuilt/rpi5-kernel shipped in this repo)
+#   --shallow  sync only the latest commit of each project (~90 GB instead of ~250 GB)
 #
 set -euo pipefail
 
@@ -21,12 +22,14 @@ KERNEL=""
 JOBS="$(nproc)"
 SYNC=1
 MANAGER=1
+DEPTH_ARGS=()
 
 while [ $# -gt 0 ]; do
   case "$1" in
     -s) SRC="$(realpath -m "$2")"; shift 2 ;;
     -k) KERNEL="$(realpath "$2")"; shift 2 ;;
     -j) JOBS="$2"; shift 2 ;;
+    --shallow) DEPTH_ARGS=(--depth=1); shift ;;
     --no-sync) SYNC=0; shift ;;
     --no-manager) MANAGER=0; shift ;;
     *) sed -n '2,15p' "$0"; exit 0 ;;
@@ -60,14 +63,22 @@ mkdir -p "$SRC"
 cd "$SRC"
 if [ ! -d .repo ]; then
   echo "[+] repo init LineageOS lineage-24.0 in $SRC"
-  repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs --no-clone-bundle
+  repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs --no-clone-bundle "${DEPTH_ARGS[@]}"
 fi
 mkdir -p .repo/local_manifests
 cp "$ROOT/manifests/lineage-24.0-rpi5.xml" .repo/local_manifests/
 
 if [ "$SYNC" = 1 ]; then
-  echo "[+] repo sync (this downloads ~150 GB)"
-  repo sync -c -j"$JOBS" --force-sync --no-tags --no-clone-bundle --optimized-fetch --prune
+  # Re-runs: drop our patches / kernel files so repo can check out cleanly.
+  for d in device/brcm/rpi5 device/brcm/rpi5-kernel build/soong; do
+    if [ -d "$d/.git" ] || [ -f "$d/.git" ]; then
+      git -C "$d" am --abort >/dev/null 2>&1 || true
+      git -C "$d" reset -q --hard
+      git -C "$d" clean -fdq
+    fi
+  done
+  echo "[+] repo sync (this downloads a lot: ~90 GB shallow, ~250 GB full)"
+  repo sync -c -d -j"$JOBS" --force-sync --no-tags --no-clone-bundle --optimized-fetch --prune
 fi
 
 git config --global user.email >/dev/null || git config --global user.email "builder@localhost"

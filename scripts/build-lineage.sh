@@ -32,6 +32,8 @@ for tool in mkfs.fat mcopy mmd; do
   command -v "$tool" >/dev/null || { echo "missing host tool $tool (apt install dosfstools mtools)" >&2; exit 1; }
 done
 
+# rpi5-mkimg.sh chowns the image to $USER (unset under CI runner services).
+export USER="${USER:-$(id -un)}"
 export USE_CCACHE="${USE_CCACHE:-1}"
 export CCACHE_EXEC="${CCACHE_EXEC:-$(command -v ccache || true)}"
 

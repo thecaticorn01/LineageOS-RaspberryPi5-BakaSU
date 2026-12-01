@@ -28,6 +28,15 @@ This repository adds:
 
 ---
 
+## No build computer? Use GitHub Actions
+
+See [docs/GITHUB-ACTIONS.md](docs/GITHUB-ACTIONS.md). The kernel builds for
+free on GitHub's runners (*Actions → Kernel (BakaSU) → Run workflow*). The
+full ROM needs a bigger machine than GitHub gives for free. The guide shows how
+to rent one by the hour and connect it, all from a web browser. *Actions →
+LineageOS ROM* then builds the SD card image and OTA zip and publishes them as
+a release.
+
 ## Requirements
 
 * x86-64 Linux (Ubuntu 22.04/24.04 recommended), **≥ 32 GB RAM** (64 GB

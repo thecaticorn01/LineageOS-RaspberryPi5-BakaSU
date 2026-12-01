@@ -1,0 +1,151 @@
+name: LineageOS ROM
+
+# Full LineageOS 24.0 build for the Raspberry Pi 5: SD card image + OTA zip.
+#
+# A LineageOS build needs ~250 GB of disk, 32 GB+ RAM and many hours of CPU,
+# which GitHub's free runners (14-110 GB disk, 16 GB RAM, 6 h job limit) do not
+# have. Run this on a self-hosted runner (e.g. a rented cloud server, see
+# docs/GITHUB-ACTIONS.md) or a GitHub "larger runner", by entering its label.
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner label (self-hosted runner label or larger-runner name)
+        default: lineage-builder
+        type: string
+      variant:
+        description: Build variant
+        default: userdebug
+        type: choice
+        options: [userdebug, user, eng]
+      kernel:
+        description: Kernel to use
+        default: prebuilt
+        type: choice
+        options:
+          - prebuilt     # prebuilt/rpi5-kernel from this repository
+          - build        # rebuild with kernel/build-kernel.sh (+31 GB, +30 min)
+      bakasu_ref:
+        description: BakaSU ref (only used when kernel = build)
+        default: main
+        type: string
+      release:
+        description: Publish the image and OTA as a GitHub release
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rom
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 2880
+    env:
+      # Persistent on self-hosted runners, so later builds only re-sync and
+      # rebuild what changed.
+      BUILD_ROOT: ${{ github.workspace }}/../../lineage-build
+      VARIANT: ${{ inputs.variant }}
+      KERNEL_MODE: ${{ inputs.kernel }}
+      BAKASU_REF: ${{ inputs.bakasu_ref }}
+      CCACHE_DIR: ${{ github.workspace }}/../../lineage-build/ccache
+      CCACHE_MAXSIZE: 50G
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check machine resources
+        run: |
+          mkdir -p "$BUILD_ROOT"
+          BUILD_ROOT=$(realpath "$BUILD_ROOT"); echo "BUILD_ROOT=$BUILD_ROOT" >> "$GITHUB_ENV"
+          echo "CCACHE_DIR=$BUILD_ROOT/ccache" >> "$GITHUB_ENV"
+          cpus=$(nproc)
+          mem_gb=$(( $(awk '/MemTotal/{print $2}' /proc/meminfo) / 1024 / 1024 ))
+          swap_gb=$(( $(awk '/SwapTotal/{print $2}' /proc/meminfo) / 1024 / 1024 ))
+          disk_gb=$(( $(df --output=avail -B1 "$BUILD_ROOT" | tail -1) / 1024 / 1024 / 1024 ))
+          used_gb=$(( $(du -sx -B1 "$BUILD_ROOT" 2>/dev/null | cut -f1) / 1024 / 1024 / 1024 ))
+          echo "CPUs: $cpus  RAM: ${mem_gb}G  swap: ${swap_gb}G  free disk: ${disk_gb}G  (existing tree: ${used_gb}G)"
+          ok=1
+          [ $((mem_gb + swap_gb)) -ge 30 ] || { echo "::error::Need >= 32 GB RAM (+swap); have ${mem_gb}G RAM + ${swap_gb}G swap"; ok=0; }
+          [ $((disk_gb + used_gb)) -ge 250 ] || { echo "::error::Need >= 250 GB disk for the build tree; have ${disk_gb}G free + ${used_gb}G already used"; ok=0; }
+          [ "$cpus" -ge 8 ] || echo "::warning::Only $cpus CPUs: the build will take a long time"
+          if [ "$ok" = 0 ]; then
+            echo "::error::This machine is too small for a LineageOS build. See docs/GITHUB-ACTIONS.md for runner options."
+            exit 1
+          fi
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
+            bc bison build-essential ccache curl flex g++-multilib gcc-multilib git git-lfs gnupg gperf \
+            imagemagick lib32readline-dev lib32z1-dev libdw-dev libelf-dev lz4 libsdl1.2-dev \
+            libssl-dev libxml2 libxml2-utils lzop pngcrush protobuf-compiler python3-protobuf python3 \
+            rsync schedtool squashfs-tools xsltproc zip unzip zlib1g-dev xz-utils \
+            dosfstools mtools e2fsprogs fdisk kpartx patch
+          mkdir -p "$HOME/bin"
+          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
+          chmod +x "$HOME/bin/repo"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          git lfs install
+          git config --global user.name  >/dev/null || git config --global user.name "github-actions"
+          git config --global user.email >/dev/null || git config --global user.email "github-actions@users.noreply.github.com"
+          git config --global color.ui false
+          ccache -M "$CCACHE_MAXSIZE"
+
+      - name: Build kernel
+        if: inputs.kernel == 'build'
+        run: kernel/build-kernel.sh -w "$BUILD_ROOT/kernel-src" -o "$BUILD_ROOT/rpi5-kernel" -b "$BAKASU_REF"
+
+      - name: Sync LineageOS 24.0 and apply Raspberry Pi 5 patches
+        run: |
+          if [ "$KERNEL_MODE" = build ]; then K="$BUILD_ROOT/rpi5-kernel"; else K="$GITHUB_WORKSPACE/prebuilt/rpi5-kernel"; fi
+          scripts/setup-source.sh -s "$BUILD_ROOT/lineage" -k "$K" --shallow
+
+      - name: Build LineageOS (m bacon) and SD card image
+        run: |
+          rm -f "$BUILD_ROOT"/lineage/out/target/product/rpi5/lineage-*.img
+          scripts/build-lineage.sh -s "$BUILD_ROOT/lineage" -v "$VARIANT"
+
+      - name: Package
+        run: |
+          OUT="$BUILD_ROOT/lineage/out/target/product/rpi5"
+          mkdir -p dist
+          IMG=$(ls -t "$OUT"/lineage-*.img | head -1)
+          OTA=$(ls -t "$OUT"/lineage-*-rpi5.zip | head -1)
+          xz -T0 -6 -c "$IMG" > "dist/$(basename "$IMG").xz"
+          cp "$OTA" dist/
+          cd dist
+          # GitHub release assets must be < 2 GiB.
+          for f in *; do
+            if [ "$(stat -c %s "$f")" -ge 2000000000 ]; then
+              split -b 1900M -d "$f" "$f.part"; rm "$f"
+              echo "Split $f; rejoin with: cat $f.part* > $f"
+            fi
+          done
+          sha256sum * > SHA256SUMS
+          ls -lh
+          echo "NAME=$(basename "$IMG" .img)" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lineage-rpi5-bakasu
+          path: dist
+          retention-days: 7
+          compression-level: 0
+
+      - name: Publish release
+        if: inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$NAME" dist/* --target "$GITHUB_SHA" --title "$NAME" --notes \
+          "LineageOS 24.0 for Raspberry Pi 5 with BakaSU root ($VARIANT).
+
+          * \`*.img.xz\`: SD card image. Flash it with Raspberry Pi Imager (it handles .xz directly).
+          * \`*-rpi5.zip\`: OTA package. Install it from LineageOS recovery (Apply update -> ADB sideload).
+          * Files ending in \`.partNN\` must be joined first: \`cat file.part* > file\`."
