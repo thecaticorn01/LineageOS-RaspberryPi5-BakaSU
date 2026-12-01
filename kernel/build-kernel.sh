@@ -59,13 +59,11 @@ rm -rf "$OUT"
 mkdir -p "$OUT/overlays" "$OUT/modules"
 cp "$BIN/Image" "$OUT/"
 cp "$BIN"/bcm2712*.dtb "$OUT/"
-if [ -d "$BIN/arch/arm64/boot/dts/overlays" ]; then
-  cp "$BIN"/arch/arm64/boot/dts/overlays/*.dtbo "$OUT/overlays/"
-  cp "$BIN"/arch/arm64/boot/dts/overlays/README "$OUT/overlays/" 2>/dev/null || true
-else
-  find "$BIN" -name '*.dtbo' -exec cp {} "$OUT/overlays/" \;
-fi
-find "$BIN" -name '*.ko' -exec cp {} "$OUT/modules/" \;
+cp "$BIN"/arch/arm64/boot/dts/overlays/*.dtbo "$OUT/overlays/"
+cp "$WORK/common/arch/arm/boot/dts/overlays/README" "$OUT/overlays/" 2>/dev/null || true
+# Same module set as device/brcm/rpi5-kernel/modules (the Raspberry Pi
+# specific modules Kleaf copies to the top of the output directory).
+cp "$BIN"/*.ko "$OUT/modules/"
 cp "$BIN/System.map" "$OUT/" 2>/dev/null || true
 cp "$WORK/bazel-bin/common/rpi5_config/out_dir/.config" "$OUT/config" 2>/dev/null || true
 
