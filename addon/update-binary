@@ -1,0 +1,119 @@
+#!/sbin/sh
+#
+# BakaSU kernel add-on for Raspberry Pi 5 LineageOS (KonstaKANG builds and
+# LineageOS-RaspberryPi5-BakaSU builds). Flash from LineageOS recovery:
+#   Apply update -> Apply from ADB (adb sideload <zip>) or from USB storage.
+#
+# Installs the kernel (Image), device trees and overlays into the FAT32 boot
+# partition. The previous kernel is backed up to /data/bakasu-backup/ and can
+# be put back with the matching "restore" zip.
+#
+
+OUTFD="$2"
+ZIPFILE="$3"
+TMP=/tmp/bakasu-addon
+BOOTMNT=/tmp/bakasu-boot
+BACKUP_ROOT="${BAKASU_BACKUP_ROOT:-/data/bakasu-backup}"
+# Overridable for testing off-device only.
+MODEL_FILE="${BAKASU_MODEL_FILE:-/proc/device-tree/model}"
+BOOT_DEVICES="${BAKASU_BOOT_DEVICES:-/dev/block/mmcblk0p1 /dev/block/sda1 /dev/block/nvme0n1p1 /dev/block/mmcblk1p1 /dev/block/sdb1}"
+
+ui_print() {
+  echo "ui_print $1" > "/proc/self/fd/$OUTFD"
+  echo "ui_print" > "/proc/self/fd/$OUTFD"
+}
+
+cleanup() {
+  cd /
+  umount "$BOOTMNT" 2>/dev/null
+  rm -rf "$TMP"
+}
+
+abort() {
+  ui_print "ERROR: $1"
+  cleanup
+  exit 1
+}
+
+ui_print "*****************************************"
+ui_print " BakaSU kernel for Raspberry Pi 5"
+ui_print "*****************************************"
+
+rm -rf "$TMP"
+mkdir -p "$TMP" "$BOOTMNT"
+cd "$TMP" || abort "cannot use $TMP"
+unzip -o "$ZIPFILE" -x 'META-INF/*' >/dev/null 2>&1 || abort "cannot extract zip"
+MODE=install
+[ -f "$TMP/restore" ] && MODE=restore
+
+# Only for Raspberry Pi 5 / 500 / CM5 (BCM2712)
+MODEL="$(tr -d '\0' < "$MODEL_FILE" 2>/dev/null)"
+ui_print "Device: ${MODEL:-unknown}"
+case "$MODEL" in
+  *"Raspberry Pi 5"*|*"Compute Module 5"*) ;;  # also matches "Raspberry Pi 500"
+  *) abort "this add-on is only for the Raspberry Pi 5 family" ;;
+esac
+
+# Find the FAT32 boot partition (SD card, USB or NVMe boot)
+BOOTDEV=""
+for dev in $BOOT_DEVICES; do
+  [ -b "$dev" ] || [ -n "${BAKASU_MODEL_FILE:-}" ] || continue
+  mount -t vfat -o rw "$dev" "$BOOTMNT" 2>/dev/null || continue
+  if [ -f "$BOOTMNT/config.txt" ] && ls "$BOOTMNT"/bcm2712*.dtb >/dev/null 2>&1; then
+    BOOTDEV="$dev"
+    break
+  fi
+  umount "$BOOTMNT"
+done
+[ -n "$BOOTDEV" ] || abort "Android boot partition not found"
+ui_print "Boot partition: $BOOTDEV"
+
+KERNEL_NAME="$(sed -n 's/^[[:space:]]*kernel=\([^[:space:]#]*\).*/\1/p' "$BOOTMNT/config.txt" | head -n 1)"
+KERNEL_NAME="${KERNEL_NAME:-Image}"
+
+mount /data 2>/dev/null
+DATA_OK=0
+if mkdir -p "$BACKUP_ROOT" 2>/dev/null && [ -d "$BACKUP_ROOT" ]; then DATA_OK=1; fi
+
+if [ "$MODE" = restore ]; then
+  [ "$DATA_OK" = 1 ] || abort "/data is not available, cannot read backup"
+  LAST="$(find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d | sort | tail -n 1)"
+  [ -n "$LAST" ] && [ -f "$LAST/$KERNEL_NAME" ] || abort "no backup found in $BACKUP_ROOT"
+  ui_print "Restoring kernel from $LAST"
+  SRC="$LAST"
+else
+  if [ "$DATA_OK" = 1 ]; then
+    STAMP="$(date +%Y%m%d-%H%M%S)"
+    ui_print "Backing up current kernel to $BACKUP_ROOT/$STAMP"
+    mkdir -p "$BACKUP_ROOT/$STAMP/overlays"
+    cp "$BOOTMNT/$KERNEL_NAME" "$BOOTMNT"/bcm2712*.dtb "$BACKUP_ROOT/$STAMP/" || abort "backup failed"
+    cp "$BOOTMNT"/overlays/* "$BACKUP_ROOT/$STAMP/overlays/" 2>/dev/null
+  else
+    ui_print "WARNING: /data not available, skipping backup."
+    ui_print "(Re-flash your LineageOS OTA zip to get the stock kernel back.)"
+  fi
+  SRC="$TMP/kernel"
+  [ -f "$SRC/Image" ] || abort "kernel missing from zip"
+  [ "$KERNEL_NAME" = Image ] || mv -f "$SRC/Image" "$SRC/$KERNEL_NAME"
+fi
+
+ui_print "Installing kernel ($KERNEL_NAME), device trees and overlays..."
+cp "$SRC/$KERNEL_NAME" "$BOOTMNT/$KERNEL_NAME.new" || abort "not enough space on boot partition"
+mv -f "$BOOTMNT/$KERNEL_NAME.new" "$BOOTMNT/$KERNEL_NAME" || abort "cannot replace kernel"
+cp "$SRC"/bcm2712*.dtb "$BOOTMNT/" || abort "cannot copy device trees"
+if [ -d "$SRC/overlays" ]; then
+  mkdir -p "$BOOTMNT/overlays"
+  cp "$SRC"/overlays/* "$BOOTMNT/overlays/" || abort "cannot copy overlays"
+fi
+sync
+
+cleanup
+ui_print " "
+if [ "$MODE" = restore ]; then
+  ui_print "Previous kernel restored. Reboot system now."
+else
+  ui_print "Done! Reboot system now, then install the"
+  ui_print "BakaSU manager app to manage root access."
+  ui_print "Undo: flash the matching *-restore.zip"
+fi
+exit 0

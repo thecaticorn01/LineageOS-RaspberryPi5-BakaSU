@@ -28,14 +28,26 @@ This repository adds:
 
 ---
 
-## No build computer? Use GitHub Actions
+## Quick start: free, no build computer needed
 
-See [docs/GITHUB-ACTIONS.md](docs/GITHUB-ACTIONS.md). The kernel builds for
-free on GitHub's runners (*Actions → Kernel (BakaSU) → Run workflow*). The
-full ROM needs a bigger machine than GitHub gives for free. The guide shows how
-to rent one by the hour and connect it, all from a web browser. *Actions →
-LineageOS ROM* then builds the SD card image and OTA zip and publishes them as
-a release.
+The fastest way to LineageOS 24.0 with BakaSU root on a Pi 5:
+
+1. Install **KonstaKANG's LineageOS 24.0** for the Pi 5 from
+   **https://konstakang.com/devices/rpi5/LineageOS24/**. It already includes
+   LineageOS recovery.
+2. Download the **BakaSU kernel add-on** from this repo's
+   [Releases](../../releases). It's built for free by GitHub Actions
+   (*Actions → Kernel (BakaSU)*).
+3. Flash it in recovery, reboot, and install the BakaSU manager app.
+
+Step-by-step instructions are in [addon/RELEASE_NOTES.md](addon/RELEASE_NOTES.md).
+KonstaKANG asks that his builds not be mirrored, so this repo never
+redistributes them. It only publishes the kernel add-on, which is built from
+source here.
+
+The rest of this README covers building **the whole ROM from source**. That
+needs a large machine (see below and
+[docs/GITHUB-ACTIONS.md](docs/GITHUB-ACTIONS.md)).
 
 ## Requirements
 

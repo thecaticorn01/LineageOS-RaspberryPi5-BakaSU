@@ -4,8 +4,21 @@ Everything below can be done from a web browser, including on a phone or tablet.
 
 | Workflow | What it builds | Where it runs | Cost |
 |---|---|---|---|
-| **Kernel (BakaSU)** | Pi 5 kernel with BakaSU root | GitHub's free runners | free (public repo) |
-| **LineageOS ROM** | full ROM: SD card image + OTA zip | a bigger machine you connect (see below) | the machine's hourly price |
+| **Kernel (BakaSU)** | BakaSU kernel + recovery add-on zips + manager app, published as a release | GitHub's free runners | free (public repo) |
+| **LineageOS ROM** | full ROM from source: SD card image + OTA zip | a machine with ≥ 250 GB disk / 32 GB RAM (see below) | not free |
+
+**Free route:** run **Kernel (BakaSU)**, then flash its add-on zip on top of
+KonstaKANG's LineageOS 24.0 image. That gives you LineageOS + LineageOS
+recovery + BakaSU root without building the ROM. See
+[addon/RELEASE_NOTES.md](../addon/RELEASE_NOTES.md).
+
+Free options checked for the full ROM build, none of which work:
+* **GitHub free runners**: too little disk; details below.
+* **GitHub Pro**: it adds Codespaces time (180 core-hours and 20 GB-month
+  per month), but the largest Codespace has about 128 GB of disk, and
+  Codespaces stop after 12 hours. Bigger GitHub runners are only sold to
+  Team/Enterprise organizations.
+* **Crave.io**: its free build servers for custom ROMs have been discontinued.
 
 ## Why the ROM can't use GitHub's free runners
 
@@ -23,15 +36,15 @@ failing hours later.
 
 ---
 
-## 1. Build the kernel (free)
+## 1. Build the kernel and add-on (free)
 
 1. Open the repository on GitHub, then the **Actions** tab.
-2. Choose **Kernel (BakaSU)** → **Run workflow**. You can set a BakaSU tag or
-   tick *Publish as release*.
-3. After about 45 minutes, download **rpi5-kernel-bakasu** from the run page,
-   or the release.
+2. Choose **Kernel (BakaSU)** → **Run workflow**. Optionally enter a BakaSU tag.
+3. After about 40 minutes, a new **release** appears with the add-on zips and
+   the BakaSU manager app.
 
-The workflow also runs on its own whenever anything in `kernel/` changes.
+It also runs whenever `kernel/` or `addon/` changes (build and test only, no
+release), and publishes a release when a tag named `kernel-v*` is pushed.
 
 ## 2. Build the ROM on a rented cloud server
 

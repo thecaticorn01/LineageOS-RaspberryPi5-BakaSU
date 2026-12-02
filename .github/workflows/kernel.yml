@@ -1,9 +1,14 @@
 name: Kernel (BakaSU)
 
 # Builds the Raspberry Pi 5 Android kernel (Linux 6.18, raspberry-vanilla)
-# with BakaSU built in, on a free GitHub-hosted runner (~45 min).
-# Output: Image, DTBs, overlays and modules in the device/brcm/rpi5-kernel
-# layout, as a workflow artifact and (optionally) a GitHub release.
+# with BakaSU built in, on a free GitHub-hosted runner (~40 min), and packages:
+#   * BakaSU-kernel-rpi5-*.zip          flash in LineageOS recovery on top of
+#                                       KonstaKANG's LineageOS 24.0 for the Pi 5
+#   * BakaSU-kernel-rpi5-*-restore.zip  puts the previous kernel back
+#   * BakaSU manager APK                root manager app
+#   * rpi5-kernel-bakasu.tar.gz         device/brcm/rpi5-kernel layout for ROM builds
+# Releases are published for manual runs (release = true) and for pushed tags
+# named kernel-v*.
 
 on:
   workflow_dispatch:
@@ -17,12 +22,17 @@ on:
         default: android-17.0
         type: string
       release:
-        description: Publish the kernel as a GitHub release
-        default: false
+        description: Publish a GitHub release with the add-on zips
+        default: true
         type: boolean
   push:
-    paths:
+    branches:
+      - '**'
+    tags:
+      - kernel-v*
+    paths:  # ignored for tag pushes
       - kernel/**
+      - addon/**
       - .github/workflows/kernel.yml
 
 permissions:
@@ -64,7 +74,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q rsync git python3 curl patch
+          sudo apt-get install -y -q rsync git python3 curl patch zip unzip
           mkdir -p "$HOME/bin"
           curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
           chmod +x "$HOME/bin/repo"
@@ -84,9 +94,11 @@ jobs:
           echo "BakaSU symbols linked: $n"
           [ "$n" -gt 100 ]
           sha256sum Image bcm2712*.dtb config > SHA256SUMS
-          VERSION=$(strings Image | grep -m1 -o 'Linux version [^ ]*' | cut -d' ' -f3)
+          VERSION=$(grep -a -m1 -o 'Linux version [^ ]*' Image | cut -d' ' -f3)
           echo "KVER=$VERSION" >> "$GITHUB_ENV"
-          tar -C .. -czf "$GITHUB_WORKSPACE/rpi5-kernel-bakasu.tar.gz" rpi5-kernel
+          grep -a -q 'recovery_tryboot' Image
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          tar -C .. -czf "$GITHUB_WORKSPACE/dist/rpi5-kernel-bakasu.tar.gz" rpi5-kernel
           {
             echo "### Raspberry Pi 5 kernel with BakaSU"
             echo "- Kernel: \`$VERSION\`"
@@ -94,18 +106,35 @@ jobs:
             echo "- BakaSU symbols linked: $n"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Build recovery add-on zips
+        run: |
+          addon/build-addon-zip.sh out/rpi5-kernel dist "BakaSU-kernel-rpi5-$(date -u +%Y%m%d)"
+          # Smoke-test the installer against a mock Pi 5 boot partition.
+          addon/test-addon.sh dist/BakaSU-kernel-rpi5-*[0-9].zip
+
+      - name: Download BakaSU manager app
+        continue-on-error: true
+        run: |
+          vendor/bakasu/fetch-manager.sh
+          cp vendor/bakasu/prebuilt/BakaSU.apk dist/BakaSU-manager.apk
+
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum -- * > SHA256SUMS
+          ls -lh
+
       - uses: actions/upload-artifact@v4
         with:
-          name: rpi5-kernel-bakasu
-          path: out/rpi5-kernel
+          name: bakasu-kernel-rpi5
+          path: dist
           retention-days: 30
 
       - name: Publish release
-        if: inputs.release
+        if: inputs.release || startsWith(github.ref, 'refs/tags/kernel-v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="kernel-$(date -u +%Y%m%d)-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" rpi5-kernel-bakasu.tar.gz out/rpi5-kernel/Image out/rpi5-kernel/SHA256SUMS \
-            --target "$GITHUB_SHA" --title "Kernel $KVER (BakaSU $BAKASU_REF)" \
-            --notes "Raspberry Pi 5 Android kernel ($KVER) with BakaSU ($BAKASU_REF). Extract into device/brcm/rpi5-kernel, or pass to scripts/setup-source.sh -k."
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then TAG="$GITHUB_REF_NAME"; else TAG="kernel-$(date -u +%Y%m%d)-${GITHUB_RUN_NUMBER}"; fi
+          gh release create "$TAG" dist/* --target "$GITHUB_SHA" \
+            --title "BakaSU kernel for Raspberry Pi 5 ($KVER)" --notes-file addon/RELEASE_NOTES.md

@@ -1,4 +1,4 @@
-From bd186040764cda8d4dcf083da5c77c7784851066 Mon Sep 17 00:00:00 2001
+From 0d4a95cbde494fd7da527a99d077f9ba54f298cc Mon Sep 17 00:00:00 2001
 From: LineageOS-RaspberryPi5-BakaSU <noreply@localhost>
 Date: Tue, 1 Dec 2026 20:54:15 +0000
 Subject: [PATCH] rpi5: add LineageOS 24.0 product with LineageOS recovery
@@ -13,7 +13,7 @@ Subject: [PATCH] rpi5: add LineageOS 24.0 product with LineageOS recovery
 * Grow system to 4096M and vendor to 512M for LineageOS
 ---
  AndroidProducts.mk             |  2 +
- BoardConfig.mk                 | 18 +++++++--
+ BoardConfig.mk                 | 21 +++++++++--
  boot/config.txt                |  8 ++++
  boot/tryboot.txt               |  5 +++
  device.mk                      |  8 +++-
@@ -23,7 +23,7 @@ Subject: [PATCH] rpi5: add LineageOS 24.0 product with LineageOS recovery
  ramdisk/fstab.rpi5             |  1 +
  recovery/init.recovery.rpi5.rc | 23 ++++++++++++
  recovery/recovery.fstab        | 15 ++++++++
- 11 files changed, 178 insertions(+), 16 deletions(-)
+ 11 files changed, 181 insertions(+), 16 deletions(-)
  create mode 100644 boot/tryboot.txt
  create mode 100644 lineage_rpi5.mk
  create mode 100644 recovery/init.recovery.rpi5.rc
@@ -48,22 +48,25 @@ index 436a0d5..76624e7 100644
      aosp_rpi5_car-trunk_staging-userdebug \
      aosp_rpi5_tv-trunk_staging-userdebug
 diff --git a/BoardConfig.mk b/BoardConfig.mk
-index 5d216d0..0f43bd4 100644
+index 5d216d0..4c6ca48 100644
 --- a/BoardConfig.mk
 +++ b/BoardConfig.mk
-@@ -26,7 +26,11 @@ TARGET_SCREEN_DENSITY := 240
+@@ -26,7 +26,14 @@ TARGET_SCREEN_DENSITY := 240
  BOARD_CUSTOM_BOOTIMG := true
  BOARD_CUSTOM_BOOTIMG_MK := $(DEVICE_PATH)/mkbootimg.mk
  BOARD_KERNEL_CMDLINE := console=ttyAMA10,115200 androidboot.hardware=rpi5 androidboot.verifiedbootstate=orange
 +BOARD_KERNEL_IMAGE_NAME := Image
  TARGET_BOOTS_16K := true
++# "reboot recovery" sets the firmware tryboot flag -> tryboot.txt -> recovery
++# ramdisk (kernel/patches/0001 in LineageOS-RaspberryPi5-BakaSU).
++BOARD_KERNEL_CMDLINE += raspberrypi.recovery_tryboot=1
 +# Prebuilt kernel (raspberry-vanilla android_kernel_brcm_rpi + BakaSU), built
 +# with kernel/build-kernel.sh from LineageOS-RaspberryPi5-BakaSU.
 +TARGET_PREBUILT_KERNEL := device/brcm/rpi5-kernel/Image
  
  # Manifest
  DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE := $(DEVICE_PATH)/framework_compatibility_matrix.xml
-@@ -38,9 +42,10 @@ BOARD_FLASH_BLOCK_SIZE := 4096
+@@ -38,9 +45,10 @@ BOARD_FLASH_BLOCK_SIZE := 4096
  BOARD_USES_METADATA_PARTITION := true
  BOARD_BOOTIMAGE_PARTITION_SIZE := 134217728 # 128M
  BOARD_METADATAIMAGE_PARTITION_SIZE := 16777216 # 16M
@@ -76,7 +79,7 @@ index 5d216d0..0f43bd4 100644
  BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := ext4
  TARGET_USERIMAGES_SPARSE_EXT_DISABLED := true
  TARGET_USERIMAGES_USE_EXT4 := true
-@@ -53,7 +58,14 @@ TARGET_BOOTLOADER_BOARD_NAME := bcm2712
+@@ -53,7 +61,14 @@ TARGET_BOOTLOADER_BOARD_NAME := bcm2712
  TARGET_VENDOR_PROP += $(DEVICE_PATH)/vendor.prop
  
  # Recovery

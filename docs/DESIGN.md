@@ -62,7 +62,10 @@ chosen in one of three ways:
    `RecoverySystem`). Init calls `reboot(RESTART2, "recovery")`.
    `kernel/patches/0001` makes the firmware's reboot notifier
    (`drivers/firmware/raspberrypi.c`) set the firmware **tryboot** flag for
-   `recovery*` and `sideload*`. On the next boot the firmware reads
+   `recovery*` and `sideload*`. This only happens when
+   `raspberrypi.recovery_tryboot=1` is on the kernel command line, which
+   `BoardConfig.mk` adds. It is off by default, so the same kernel
+   behaves exactly like KonstaKANG's on his images (the recovery add-on). On the next boot the firmware reads
    **`tryboot.txt`** instead of `config.txt`. That file is
    `include config.txt` + `initramfs ramdisk-recovery.img followkernel`. The
    flag is one-shot, so the following reboot is a normal Android boot again.
