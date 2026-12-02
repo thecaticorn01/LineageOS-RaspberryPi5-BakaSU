@@ -70,7 +70,7 @@ jobs:
       KSU_REF: ${{ matrix.root == 'finasu' && (inputs.finasu_ref || 'master') || (inputs.bakasu_ref || 'main') }}
       RPI_KERNEL_REV: ${{ inputs.kernel_ref || 'android-17.0' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Free disk space
         run: |
@@ -145,7 +145,7 @@ jobs:
           sha256sum -- * > SHA256SUMS
           ls -lh
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: ${{ matrix.root }}-kernel-rpi5
           path: dist

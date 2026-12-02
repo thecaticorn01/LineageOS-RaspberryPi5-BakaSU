@@ -41,6 +41,23 @@ d01e2104a8b747e99e310bfb22aeac8100e3b98df29951b296b5cdc2e95afb53  bcm2712d0-rpi-
 a1f056b7d2e2ea72034454467b0e98a00a74069ef9aa989059fc672a24c45f3e  config
 ```
 
+## FinaSU kernel (built, 2026-12-02)
+
+Same kernel source and toolchain, with `kernel/build-kernel.sh -r finasu`:
+
+* FinaSU `LyraVoid/FinaSU` @ `652b7bc0` (v1.8.1, version code 33241), tracepoint hooks
+* `CONFIG_KSU=y` and `CONFIG_KSU_HOOK_TRACEPOINT=y`; 377 `ksu_*` symbols, including the
+  preinit runner (`KSU_REQUIRE_PREINIT := 1` makes the build fail if preinit is dropped)
+* The add-on zip passes `addon/test-addon.sh` (install, backup, restore, device check)
+
+## GitHub Actions
+
+* Run [46790157008](https://github.com/thecaticorn01/LineageOS-RaspberryPi5-BakaSU/actions/runs/46790157008):
+  the `bakasu` and `finasu` jobs both succeeded on free `ubuntu-24.04` runners in about 25 minutes
+  each (kernel build, verification, add-on packaging and installer test). The BakaSU manager
+  download failed in that run because it only looked at the latest stable release. It now falls
+  back to pre-releases.
+
 ## LineageOS 24.0 ROM (not built yet)
 
 Not built in this environment: 4 CPUs, 15 GB RAM and about 60 GB of disk,

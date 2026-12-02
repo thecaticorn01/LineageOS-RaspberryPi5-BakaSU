@@ -13,23 +13,41 @@ REPO="${1:?usage: $0 <owner/repo> <output.apk> [tag]}"
 OUT="${2:?usage: $0 <owner/repo> <output.apk> [tag]}"
 TAG="${3:-}"
 
-if [ -n "$TAG" ]; then API="https://api.github.com/repos/$REPO/releases/tags/$TAG"
-else API="https://api.github.com/repos/$REPO/releases/latest"; fi
 AUTH=()
 TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
 [ -n "$TOKEN" ] && AUTH=(-H "Authorization: Bearer $TOKEN")
 
-URL="$(curl -fsSL "${AUTH[@]}" "$API" | python3 -c '
+pick_apk() { # reads a release (or list of releases) JSON on stdin
+  python3 -c '
 import json, sys
-rel = json.load(sys.stdin)
-apks = [a["browser_download_url"] for a in rel.get("assets", []) if a["name"].lower().endswith(".apk")]
-# Prefer release/universal/arm64 builds over debug or other-ABI splits.
+data = json.load(sys.stdin)
+releases = data if isinstance(data, list) else [data]
 def rank(u):
     l = u.lower()
     return ("debug" in l, not any(k in l for k in ("release", "universal", "arm64")), len(l))
-apks.sort(key=rank)
-print(apks[0] if apks else "")
-')"
+for rel in releases:  # newest first; pre-releases included
+    if rel.get("draft"):
+        continue
+    apks = sorted((a["browser_download_url"] for a in rel.get("assets", [])
+                   if a["name"].lower().endswith(".apk")), key=rank)
+    if apks:
+        print(apks[0]); break
+'
+}
+
+if [ -n "$TAG" ]; then
+  API="https://api.github.com/repos/$REPO/releases/tags/$TAG"
+  URL="$(curl -fsSL "${AUTH[@]}" "$API" | pick_apk)"
+else
+  # /releases/latest ignores pre-releases (e.g. BakaSU v4.2.0-rc*), so fall
+  # back to the newest release of any kind that has an APK.
+  API="https://api.github.com/repos/$REPO/releases/latest"
+  URL="$(curl -fsSL "${AUTH[@]}" "$API" 2>/dev/null | pick_apk || true)"
+  if [ -z "$URL" ]; then
+    API="https://api.github.com/repos/$REPO/releases?per_page=20"
+    URL="$(curl -fsSL "${AUTH[@]}" "$API" | pick_apk)"
+  fi
+fi
 [ -n "$URL" ] || { echo "No APK asset in $API" >&2; exit 1; }
 echo "[+] $REPO manager: $URL"
 mkdir -p "$(dirname "$OUT")"
