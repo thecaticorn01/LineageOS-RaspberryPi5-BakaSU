@@ -1,19 +1,20 @@
 #!/sbin/sh
 #
-# BakaSU kernel add-on for Raspberry Pi 5 LineageOS (KonstaKANG builds and
-# LineageOS-RaspberryPi5-BakaSU builds). Flash from LineageOS recovery:
+# Root kernel add-on (BakaSU or FinaSU) for Raspberry Pi 5 LineageOS
+# (KonstaKANG builds and LineageOS-RaspberryPi5-BakaSU builds).
+# Flash from LineageOS recovery:
 #   Apply update -> Apply from ADB (adb sideload <zip>) or from USB storage.
 #
 # Installs the kernel (Image), device trees and overlays into the FAT32 boot
-# partition. The previous kernel is backed up to /data/bakasu-backup/ and can
-# be put back with the matching "restore" zip.
+# partition. The previous kernel is backed up to /data/rpi5-kernel-backup/ and
+# can be put back with the matching "restore" zip.
 #
 
 OUTFD="$2"
 ZIPFILE="$3"
 TMP=/tmp/bakasu-addon
 BOOTMNT=/tmp/bakasu-boot
-BACKUP_ROOT="${BAKASU_BACKUP_ROOT:-/data/bakasu-backup}"
+BACKUP_ROOT="${BAKASU_BACKUP_ROOT:-/data/rpi5-kernel-backup}"
 # Overridable for testing off-device only.
 MODEL_FILE="${BAKASU_MODEL_FILE:-/proc/device-tree/model}"
 BOOT_DEVICES="${BAKASU_BOOT_DEVICES:-/dev/block/mmcblk0p1 /dev/block/sda1 /dev/block/nvme0n1p1 /dev/block/mmcblk1p1 /dev/block/sdb1}"
@@ -35,14 +36,16 @@ abort() {
   exit 1
 }
 
-ui_print "*****************************************"
-ui_print " BakaSU kernel for Raspberry Pi 5"
-ui_print "*****************************************"
-
 rm -rf "$TMP"
 mkdir -p "$TMP" "$BOOTMNT"
 cd "$TMP" || abort "cannot use $TMP"
 unzip -o "$ZIPFILE" -x 'META-INF/*' >/dev/null 2>&1 || abort "cannot extract zip"
+ROOTNAME="$(sed -n 's/^name=//p' "$TMP/addon.prop" 2>/dev/null)"
+ROOTNAME="${ROOTNAME:-KernelSU}"
+
+ui_print "*****************************************"
+ui_print " $ROOTNAME kernel for Raspberry Pi 5"
+ui_print "*****************************************"
 MODE=install
 [ -f "$TMP/restore" ] && MODE=restore
 
@@ -113,7 +116,7 @@ if [ "$MODE" = restore ]; then
   ui_print "Previous kernel restored. Reboot system now."
 else
   ui_print "Done! Reboot system now, then install the"
-  ui_print "BakaSU manager app to manage root access."
+  ui_print "$ROOTNAME manager app to manage root access."
   ui_print "Undo: flash the matching *-restore.zip"
 fi
 exit 0

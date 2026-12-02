@@ -4,10 +4,10 @@ Everything below can be done from a web browser, including on a phone or tablet.
 
 | Workflow | What it builds | Where it runs | Cost |
 |---|---|---|---|
-| **Kernel (BakaSU)** | BakaSU kernel + recovery add-on zips + manager app, published as a release | GitHub's free runners | free (public repo) |
+| **Kernel (BakaSU / FinaSU)** | BakaSU and FinaSU kernels + recovery add-on zips + manager apps, one release each | GitHub's free runners | free (public repo) |
 | **LineageOS ROM** | full ROM from source: SD card image + OTA zip | a machine with ≥ 250 GB disk / 32 GB RAM (see below) | not free |
 
-**Free route:** run **Kernel (BakaSU)**, then flash its add-on zip on top of
+**Free route:** run **Kernel (BakaSU / FinaSU)**, then flash its add-on zip on top of
 KonstaKANG's LineageOS 24.0 image. That gives you LineageOS + LineageOS
 recovery + BakaSU root without building the ROM. See
 [addon/RELEASE_NOTES.md](../addon/RELEASE_NOTES.md).
@@ -39,9 +39,11 @@ failing hours later.
 ## 1. Build the kernel and add-on (free)
 
 1. Open the repository on GitHub, then the **Actions** tab.
-2. Choose **Kernel (BakaSU)** → **Run workflow**. Optionally enter a BakaSU tag.
-3. After about 40 minutes, a new **release** appears with the add-on zips and
-   the BakaSU manager app.
+2. Choose **Kernel (BakaSU / FinaSU)** → **Run workflow**. Pick *both*,
+   *bakasu* or *finasu*, and optionally a branch or tag for each.
+3. After about 40 minutes there is a **release per root solution**
+   (`kernel-bakasu-…` and `kernel-finasu-…`), each with its add-on zips and
+   manager app.
 
 It also runs whenever `kernel/` or `addon/` changes (build and test only, no
 release), and publishes a release when a tag named `kernel-v*` is pushed.

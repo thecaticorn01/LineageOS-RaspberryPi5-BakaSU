@@ -35,10 +35,15 @@ The fastest way to LineageOS 24.0 with BakaSU root on a Pi 5:
 1. Install **KonstaKANG's LineageOS 24.0** for the Pi 5 from
    **https://konstakang.com/devices/rpi5/LineageOS24/**. It already includes
    LineageOS recovery.
-2. Download the **BakaSU kernel add-on** from this repo's
-   [Releases](../../releases). It's built for free by GitHub Actions
-   (*Actions → Kernel (BakaSU)*).
-3. Flash it in recovery, reboot, and install the BakaSU manager app.
+2. Download a **root kernel add-on** from this repo's
+   [Releases](../../releases). There are two, each in its own release, and
+   you need only one:
+   * **BakaSU** (`kernel-bakasu-*` releases)
+   * **[FinaSU](https://github.com/LyraVoid/FinaSU)** (`kernel-finasu-*`
+     releases): KernelSU with the built-in FolkZygisk and Sui (Shizuku API)
+
+   Both are built for free by GitHub Actions (*Actions → Kernel (BakaSU / FinaSU)*).
+3. Flash it in recovery, reboot, and install the matching manager app.
 
 Step-by-step instructions are in [addon/RELEASE_NOTES.md](addon/RELEASE_NOTES.md).
 KonstaKANG asks that his builds not be mirrored, so this repo never

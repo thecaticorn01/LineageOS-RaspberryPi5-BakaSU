@@ -115,19 +115,19 @@ jobs:
         run: |
           OUT="$BUILD_ROOT/lineage/out/target/product/rpi5"
           mkdir -p dist
-          IMG=$(ls -t "$OUT"/lineage-*.img | head -1)
-          OTA=$(ls -t "$OUT"/lineage-*-rpi5.zip | head -1)
+          IMG=$(find "$OUT" -maxdepth 1 -name "lineage-*.img" -printf "%T@ %p\n" | sort -n | tail -1 | cut -d" " -f2-)
+          OTA=$(find "$OUT" -maxdepth 1 -name "lineage-*-rpi5.zip" -printf "%T@ %p\n" | sort -n | tail -1 | cut -d" " -f2-)
           xz -T0 -6 -c "$IMG" > "dist/$(basename "$IMG").xz"
           cp "$OTA" dist/
           cd dist
           # GitHub release assets must be < 2 GiB.
-          for f in *; do
+          for f in ./*; do
             if [ "$(stat -c %s "$f")" -ge 2000000000 ]; then
               split -b 1900M -d "$f" "$f.part"; rm "$f"
               echo "Split $f; rejoin with: cat $f.part* > $f"
             fi
           done
-          sha256sum * > SHA256SUMS
+          sha256sum -- * > SHA256SUMS
           ls -lh
           echo "NAME=$(basename "$IMG" .img)" >> "$GITHUB_ENV"
 

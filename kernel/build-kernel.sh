@@ -1,29 +1,32 @@
 #!/usr/bin/env bash
 #
 # Build the Raspberry Pi 5 Android kernel (raspberry-vanilla, Linux 6.18) with
-# BakaSU root built in, using Google's Kleaf/Bazel toolchain exactly like
+# a KernelSU-based root solution (BakaSU or FinaSU) built in, using Google's Kleaf/Bazel toolchain exactly like
 # Raspberry Vanilla does, and export it in the device/brcm/rpi5-kernel layout.
 #
-# Usage: kernel/build-kernel.sh [-w <workdir>] [-o <outdir>] [-b <bakasu-ref-or-dir>]
-#   -w  kernel workspace (default: ./kernel-src)       ~31 GB after sync
+# Usage: kernel/build-kernel.sh [-r bakasu|finasu] [-w <workdir>] [-o <outdir>] [-b <ref-or-dir>]
+#   -r  root solution     (default: bakasu)
+#   -w  kernel workspace  (default: ./kernel-src)       ~31 GB after sync
 #   -o  output directory  (default: ./out/rpi5-kernel)
-#   -b  BakaSU git ref or local checkout (default: main)
+#   -b  git ref or local checkout of the root solution (default: its main branch)
 #
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$PWD/kernel-src"
 OUT="$PWD/out/rpi5-kernel"
-BAKASU="main"
+ROOT_SOLUTION="bakasu"
+KSU_REF=""
 KERNEL_MANIFEST_BRANCH="common-android17-6.18-lts"
 RPI_KERNEL_MANIFEST="https://raw.githubusercontent.com/raspberry-vanilla/android_kernel_manifest/android-17.0/manifest_brcm_rpi.xml"
 
-while getopts "w:o:b:h" opt; do
+while getopts "r:w:o:b:h" opt; do
   case "$opt" in
     w) WORK="$(realpath -m "$OPTARG")" ;;
     o) OUT="$(realpath -m "$OPTARG")" ;;
-    b) BAKASU="$OPTARG"; [ -d "$BAKASU" ] && BAKASU="$(realpath "$BAKASU")" ;;
-    *) sed -n '2,12p' "$0"; exit 0 ;;
+    r) ROOT_SOLUTION="$OPTARG" ;;
+    b) KSU_REF="$OPTARG"; [ -d "$KSU_REF" ] && KSU_REF="$(realpath "$KSU_REF")" ;;
+    *) sed -n '2,13p' "$0"; exit 0 ;;
   esac
 done
 
@@ -45,10 +48,10 @@ fi
 echo "[+] Syncing kernel sources"
 repo sync -c -j"$(nproc)" --no-tags --fail-fast
 
-echo "[+] Integrating BakaSU"
+echo "[+] Integrating $ROOT_SOLUTION"
 git -C common reset --quiet --hard
 git -C common clean -fdq
-"$HERE/integrate-bakasu.sh" "$WORK/common" "$BAKASU"
+"$HERE/integrate-ksu.sh" "$WORK/common" "$ROOT_SOLUTION" ${KSU_REF:+"$KSU_REF"}
 
 echo "[+] Building //common:rpi5 with Kleaf"
 tools/bazel build --config=fast --config=stamp //common:rpi5

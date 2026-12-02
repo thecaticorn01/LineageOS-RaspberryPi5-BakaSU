@@ -81,7 +81,7 @@ kernel command line is needed. Everything recovery needs (SD/USB/NVMe
 storage, VC4 KMS display, USB HID) is built into the kernel, so the recovery
 ramdisk needs no kernel modules.
 
-## BakaSU integration (`kernel/integrate-bakasu.sh`)
+## BakaSU / FinaSU integration (`kernel/integrate-ksu.sh`)
 
 BakaSU's `kernel/setup.sh` symlinks `drivers/kernelsu → KernelSU/kernel` and
 runs `git` inside `Kbuild` to compute the version. Kleaf builds in a hermetic
