@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 #
 # Build the Raspberry Pi 5 Android kernel (raspberry-vanilla, Linux 6.18) with
-# a KernelSU-based root solution (BakaSU or FinaSU) built in, using Google's Kleaf/Bazel toolchain exactly like
-# Raspberry Vanilla does, and export it in the device/brcm/rpi5-kernel layout.
+# a KernelSU-based root solution (BakaSU or FinaSU) built in, using Google's
+# Kleaf/Bazel toolchain exactly like Raspberry Vanilla does, and export it in
+# the device/brcm/rpi5-kernel layout.
 #
-# Usage: kernel/build-kernel.sh [-r bakasu|finasu] [-w <workdir>] [-o <outdir>] [-b <ref-or-dir>]
+# Usage: kernel/build-kernel.sh [-r bakasu|finasu] [-m <manager.apk>] [-w <workdir>] [-o <outdir>] [-b <ref-or-dir>]
 #   -r  root solution     (default: bakasu)
 #   -w  kernel workspace  (default: ./kernel-src)       ~31 GB after sync
 #   -o  output directory  (default: ./out/rpi5-kernel)
 #   -b  git ref or local checkout of the root solution (default: its main branch)
+#   -m  manager APK the kernel must trust (required for finasu; see
+#       kernel/integrate-ksu.sh). Get it with addon/fetch-manager-apk.sh.
 #
 set -euo pipefail
 
@@ -20,13 +23,14 @@ KSU_REF=""
 KERNEL_MANIFEST_BRANCH="common-android17-6.18-lts"
 RPI_KERNEL_MANIFEST="https://raw.githubusercontent.com/raspberry-vanilla/android_kernel_manifest/android-17.0/manifest_brcm_rpi.xml"
 
-while getopts "r:w:o:b:h" opt; do
+while getopts "r:w:o:b:m:h" opt; do
   case "$opt" in
     w) WORK="$(realpath -m "$OPTARG")" ;;
     o) OUT="$(realpath -m "$OPTARG")" ;;
     r) ROOT_SOLUTION="$OPTARG" ;;
+    m) KSU_MANAGER_APK="$(realpath "$OPTARG")"; export KSU_MANAGER_APK ;;
     b) KSU_REF="$OPTARG"; [ -d "$KSU_REF" ] && KSU_REF="$(realpath "$KSU_REF")" ;;
-    *) sed -n '2,13p' "$0"; exit 0 ;;
+    *) sed -n '2,16p' "$0"; exit 0 ;;
   esac
 done
 

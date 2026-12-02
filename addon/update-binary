@@ -78,14 +78,38 @@ mount /data 2>/dev/null
 DATA_OK=0
 if mkdir -p "$BACKUP_ROOT" 2>/dev/null && [ -d "$BACKUP_ROOT" ]; then DATA_OK=1; fi
 
+# Root kernels (BakaSU, FinaSU, other KernelSU builds) contain the string
+# "KernelSU"; the stock LineageOS kernel does not. Only stock kernels are worth
+# backing up, so re-flashing an add-on never replaces the original backup.
+is_root_kernel() { grep -q KernelSU "$1" 2>/dev/null; }
+
+# Newest backup that holds a stock (non-root) kernel
+stock_backup() {
+  for dir in $(find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort -r); do
+    if [ -f "$dir/$KERNEL_NAME" ] && ! is_root_kernel "$dir/$KERNEL_NAME"; then
+      echo "$dir"; return 0
+    fi
+  done
+  return 1
+}
+
 if [ "$MODE" = restore ]; then
   [ "$DATA_OK" = 1 ] || abort "/data is not available, cannot read backup"
-  LAST="$(find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d | sort | tail -n 1)"
-  [ -n "$LAST" ] && [ -f "$LAST/$KERNEL_NAME" ] || abort "no backup found in $BACKUP_ROOT"
+  LAST="$(stock_backup)" || abort "no stock kernel backup in $BACKUP_ROOT (re-flash your LineageOS OTA zip instead)"
   ui_print "Restoring kernel from $LAST"
   SRC="$LAST"
 else
-  if [ "$DATA_OK" = 1 ]; then
+  if is_root_kernel "$BOOTMNT/$KERNEL_NAME"; then
+    # Already running a root kernel (e.g. updating or switching add-ons).
+    if [ "$DATA_OK" = 1 ] && KEEP="$(stock_backup)"; then
+      ui_print "Root kernel already installed; keeping the original"
+      ui_print "kernel backup in $KEEP"
+    else
+      ui_print "WARNING: root kernel already installed and no backup"
+      ui_print "of the original kernel exists. To undo, re-flash your"
+      ui_print "LineageOS OTA zip."
+    fi
+  elif [ "$DATA_OK" = 1 ]; then
     STAMP="$(date +%Y%m%d-%H%M%S)"
     ui_print "Backing up current kernel to $BACKUP_ROOT/$STAMP"
     mkdir -p "$BACKUP_ROOT/$STAMP/overlays"

@@ -103,8 +103,22 @@ jobs:
           git config --global user.email "github-actions@users.noreply.github.com"
           git config --global color.ui false
 
+      # The manager comes first: its signing certificate is compiled into the
+      # kernel, which otherwise rejects it (the app then shows "Not installed").
+      - name: Download ${{ env.ROOT_NAME }} manager app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist
+          addon/fetch-manager-apk.sh "$ROOT_REPO" "dist/${ROOT_NAME}-manager.apk"
+          read -r CERT_SIZE CERT_HASH < <(python3 -I addon/apk-cert.py "dist/${ROOT_NAME}-manager.apk")
+          echo "Manager certificate: $CERT_SIZE $CERT_HASH"
+          echo "MANAGER_CERT_HASH=$CERT_HASH" >> "$GITHUB_ENV"
+
       - name: Build kernel with ${{ env.ROOT_NAME }}
-        run: kernel/build-kernel.sh -r "$ROOT" -b "$KSU_REF" -w "$WORK/kernel-src" -o "$GITHUB_WORKSPACE/out/rpi5-kernel"
+        run: |
+          kernel/build-kernel.sh -r "$ROOT" -b "$KSU_REF" -m "dist/${ROOT_NAME}-manager.apk" \
+            -w "$WORK/kernel-src" -o "$GITHUB_WORKSPACE/out/rpi5-kernel"
 
       - name: Verify and package kernel
         run: |
@@ -114,6 +128,12 @@ jobs:
           echo "$ROOT_NAME symbols linked: $n"
           [ "$n" -gt 100 ]
           grep -a -q 'recovery_tryboot' Image
+          # The kernel must trust the manager app shipped next to it.
+          if ! grep -a -q "$MANAGER_CERT_HASH" Image; then
+            echo "::error::Kernel does not trust the bundled $ROOT_NAME manager (certificate $MANAGER_CERT_HASH not in Image)"
+            exit 1
+          fi
+          echo "Kernel trusts the bundled manager: $MANAGER_CERT_HASH"
           sha256sum Image bcm2712*.dtb config > SHA256SUMS
           VERSION=$(grep -a -m1 -o 'Linux version [^ ]*' Image | cut -d' ' -f3)
           echo "KVER=$VERSION" >> "$GITHUB_ENV"
@@ -124,6 +144,7 @@ jobs:
             echo "- Kernel: \`$VERSION\`"
             echo "- $ROOT_NAME ref: \`$KSU_REF\`, kernel ref: \`$RPI_KERNEL_REV\`"
             echo "- $ROOT_NAME symbols linked: $n"
+            echo "- Trusted manager certificate (sha256): \`$MANAGER_CERT_HASH\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build recovery add-on zips
@@ -132,12 +153,6 @@ jobs:
           addon/build-addon-zip.sh out/rpi5-kernel dist "$NAME" "$ROOT_NAME"
           # Smoke-test the installer against a mock Pi 5 boot partition.
           addon/test-addon.sh "dist/$NAME.zip"
-
-      - name: Download ${{ env.ROOT_NAME }} manager app
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: addon/fetch-manager-apk.sh "$ROOT_REPO" "dist/${ROOT_NAME}-manager.apk"
 
       - name: Checksums
         run: |

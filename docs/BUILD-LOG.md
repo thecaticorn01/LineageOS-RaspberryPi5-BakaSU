@@ -50,6 +50,22 @@ Same kernel source and toolchain, with `kernel/build-kernel.sh -r finasu`:
   preinit runner (`KSU_REQUIRE_PREINIT := 1` makes the build fail if preinit is dropped)
 * The add-on zip passes `addon/test-addon.sh` (install, backup, restore, device check)
 
+### Bug found on device: FinaSU manager showed "Not installed"
+
+The first FinaSU add-on booted fine, but the FinaSU manager reported *Not installed*.
+FinaSU kernels trust only one manager signing certificate. That's the release key in
+`KSU_EXPECTED_SIZE2`/`HASH2`, or, if that is unset, upstream KernelSU's key
+(`0x033b` / `c371061b…`). FinaSU's own release builds set the second slot to their
+manager's key; my build didn't, so the kernel rejected the official FinaSU manager.
+
+Fix: `addon/apk-cert.py` extracts the certificate exactly as
+`kernel/manager/apk_sign.c` does: v2 block, first signer, first certificate. It was
+checked against F-Droid's published fingerprint and androguard. `integrate-ksu.sh`
+compiles that certificate into the kernel (finasu: release slot; bakasu: custom slot if
+needed). CI now downloads the manager first, builds with `-m`, and fails unless the
+manager's certificate hash is in the built `Image`. The installer also keeps the
+original stock-kernel backup when it is flashed over an existing root kernel.
+
 ## GitHub Actions
 
 * Run [46790157008](https://github.com/thecaticorn01/LineageOS-RaspberryPi5-BakaSU/actions/runs/46790157008):

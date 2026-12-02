@@ -8,15 +8,20 @@ It's KonstaKANG's Raspberry Pi kernel (Linux 6.18) with [@ROOT@](@ROOT_URL@) bui
 2. Copy **`@ROOT@-kernel-rpi5-<date>.zip`** to a USB stick, or keep it on a PC for `adb sideload`.
 3. Boot into **recovery**: *Settings → System → Buttons → Power menu → Advanced restart*, then *Power → Restart → Recovery*.
 4. Choose **Apply update** → *Apply from USB* (or *Apply from ADB* and run `adb sideload @ROOT@-kernel-rpi5-<date>.zip`). Accept the "signature verification failed" warning; add-on zips are unsigned.
-5. **Reboot system now**, then install **`@ROOT@-manager.apk`**. It should show *Working (Built-in)*.
+5. **Reboot system now**, then install **`@ROOT@-manager.apk` from this same release**. It should show *Working (Built-in)*. The kernel only accepts the manager app whose signing certificate was built into it, so use this APK, not one from elsewhere.
 
 ### Undo
 
 Flash **`@ROOT@-kernel-rpi5-<date>-restore.zip`** the same way. It restores the kernel backed up to `/data/rpi5-kernel-backup/`. Flashing KonstaKANG's OTA zip also restores his kernel.
 
+### Troubleshooting
+
+* **Manager says "Not installed".** Check *Settings → About tablet → Android version → Kernel version*. Our kernels show `6.18.62-g6a08ef0fe6e1-dirty-v8-16k`. If you see something else, the add-on wasn't applied; flash it again. If you see that, make sure the manager is the APK from this release. FinaSU add-ons built before 2026-12-02 had this bug (the kernel didn't trust the FinaSU manager); flash a newer one directly over it.
+* **Flashing a newer add-on over an older one is fine.** The installer sees the root kernel already installed and keeps the original LineageOS kernel backup, so the restore zip still brings back the stock kernel.
+
 ### Notes
 
-* Use one root solution at a time (@ROOT@ *or* @OTHER@): each add-on replaces the kernel. To switch, flash the restore zip first, then the other add-on.
+* Use one root solution at a time (@ROOT@ *or* @OTHER@): each add-on replaces the kernel. To switch, just flash the other add-on (and install its manager app); the original kernel backup is kept.
 * After updating LineageOS with an OTA, flash the add-on again; OTAs replace the kernel.
 * Built for the LineageOS 24.0 builds of **20261118**, which also use Linux 6.18.62. If a newer LineageOS build uses a newer kernel, wait for a matching add-on.
 * Root lowers device security. Grant it only to apps you trust.

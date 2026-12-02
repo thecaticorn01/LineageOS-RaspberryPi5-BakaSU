@@ -42,6 +42,13 @@ unzip -p "$ZIP" kernel/Image | cmp -s - "$T/boot/Image" || fail "kernel not inst
 [ "$(cat "$T"/backup/*/Image)" = OLD-KERNEL ] || fail "backup missing"
 echo "PASS: install + backup"
 
+# Flashing an add-on over a root kernel (update / fixed build / switching
+# BakaSU <-> FinaSU) must keep the original stock backup as the restore target.
+sleep 1
+run "$ZIP" || fail "second install exited non-zero"
+[ "$(find "$T/backup" -mindepth 1 -maxdepth 1 -type d | wc -l)" = 1 ] || fail "root kernel was backed up again"
+echo "PASS: re-flash keeps the original kernel backup"
+
 sleep 1
 run "$RZIP" || fail "restore exited non-zero"
 [ "$(cat "$T/boot/Image")" = OLD-KERNEL ] || fail "restore did not put the old kernel back"

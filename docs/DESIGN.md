@@ -97,6 +97,11 @@ available. The script therefore:
    mode for 5.10+, which needs no source hooks),
    `CONFIG_KSU_MULTI_MANAGER_SUPPORT=y`
 5. applies `kernel/patches/*.patch`
+6. compiles the manager app's signing certificate into the kernel's trusted
+   slot (`KSU_MANAGER_APK`, read by `addon/apk-cert.py`). FinaSU trusts only
+   one key: without this it would trust upstream KernelSU's key and the
+   FinaSU manager would show "Not installed". BakaSU already trusts its own
+   key and only gets an extra custom slot if the APK uses another one.
 
 The kernel modules must come from the same build as `Image` (vermagic and
 module signing key), so `build-kernel.sh` exports `Image`, DTBs, overlays and

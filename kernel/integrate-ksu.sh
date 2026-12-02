@@ -15,9 +15,22 @@
 #   2. freezes the git-derived version info into the copied Kbuild,
 #   3. wires it into drivers/Makefile + drivers/Kconfig,
 #   4. appends kernel/<variant>.config to android_rpi5_defconfig,
-#   5. applies the extra kernel patches in kernel/patches/.
+#   5. applies the extra kernel patches in kernel/patches/,
+#   6. makes the kernel trust the manager app you will install
+#      (KSU_MANAGER_APK, see below).
 #
 # Usage: integrate-ksu.sh <kernel-common-dir> <bakasu|finasu> [<checkout-dir>|<git-ref>]
+#
+# KSU_MANAGER_APK=<manager.apk>
+#   The kernel only talks to a manager app signed with a certificate it was
+#   built to trust; otherwise the app shows "Not installed". The certificate of
+#   this APK (APK Signature Scheme v2, as checked by kernel/manager/apk_sign.c)
+#   is compiled in:
+#     finasu: as the release key (KSU_EXPECTED_SIZE2/HASH2 +
+#             KSU_SECOND_SIGNATURE_RELEASE=1), like FinaSU's own releases.
+#             REQUIRED: without it FinaSU only trusts upstream KernelSU's key.
+#     bakasu: as the custom key (KSU_EXPECTED_SIZE/HASH), unless BakaSU already
+#             has that key built in. Optional.
 #
 set -euo pipefail
 
@@ -92,6 +105,35 @@ else:  # finasu
 open(path, 'w').write(src)
 EOF
 echo "[+] $NAME ${TAG:-untagged} ($SHA, $COUNT commits) vendored into drivers/kernelsu"
+
+# Manager signing certificate the kernel must trust
+CERT_SIZE=""; CERT_HASH=""
+if [ -n "${KSU_MANAGER_APK:-}" ]; then
+  read -r CERT_SIZE CERT_HASH < <(python3 -I "$HERE/../addon/apk-cert.py" "$KSU_MANAGER_APK")
+  echo "[+] Manager APK certificate: size $CERT_SIZE, sha256 $CERT_HASH"
+fi
+prepend_kbuild() { # <lines...>: put make assignments at the top of the vendored Kbuild
+  { printf '%s\n' "$@"; cat "$DST/Kbuild"; } > "$DST/Kbuild.new" && mv "$DST/Kbuild.new" "$DST/Kbuild"
+}
+case "$VARIANT" in
+  finasu)
+    [ -n "$CERT_HASH" ] || { echo "[!] FinaSU needs KSU_MANAGER_APK=<FinaSU manager apk> so the kernel trusts it" >&2; exit 1; }
+    prepend_kbuild "# Manager release key, from $(basename "$KSU_MANAGER_APK") (integrate-ksu.sh)" \
+      "KSU_EXPECTED_SIZE2 := $CERT_SIZE" "KSU_EXPECTED_HASH2 := $CERT_HASH" "KSU_SECOND_SIGNATURE_RELEASE := 1"
+    echo "[+] FinaSU will trust this manager (release key slot)"
+    ;;
+  bakasu)
+    if [ -n "$CERT_HASH" ]; then
+      if grep -rqi "$CERT_HASH" "$DST"; then
+        echo "[+] BakaSU already trusts this manager"
+      else
+        prepend_kbuild "# Custom manager key, from $(basename "$KSU_MANAGER_APK") (integrate-ksu.sh)" \
+          "KSU_EXPECTED_SIZE := $CERT_SIZE" "KSU_EXPECTED_HASH := $CERT_HASH"
+        echo "[+] BakaSU will trust this manager (custom key slot)"
+      fi
+    fi
+    ;;
+esac
 
 grep -q 'kernelsu/' "$KDIR/drivers/Makefile" || printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> "$KDIR/drivers/Makefile"
 grep -q 'drivers/kernelsu/Kconfig' "$KDIR/drivers/Kconfig" || \
