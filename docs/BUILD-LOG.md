@@ -66,6 +66,28 @@ needed). CI now downloads the manager first, builds with `-m`, and fails unless 
 manager's certificate hash is in the built `Image`. The installer also keeps the
 original stock-kernel backup when it is flashed over an existing root kernel.
 
+## SUSFS LKM (built, 2026-12-03)
+
+SUSFS added as a loadable module (`inforcqb/susfs4ksu-for-lkm`, pinned in
+`susfs-lkm/SUSFS_LKM_REF`), since the classic susfs4ksu kernel patch fails on
+6.18 (20 rejected hunks).
+
+* `susfs_guard_lkm.ko` builds through Kleaf `kernel_module` against `//common:rpi5`
+  (773 KB). Verified: vermagic suffix `SMP preempt mod_unload modversions aarch64`
+  matches the shipped kernel; `.modinfo` carries `import_ns=ANDROID_GKI_VFS_internal_...`
+  (added by `overlay/rpi5_ns_import.c`) alongside upstream's mainline namespace.
+* Built with `--debug_modpost_warn`: the ~7 unexported symbols the module uses
+  (`mnt_id_xa`, `saved_boot_config`, `init_mm`, `__set_fixmap`,
+  `copy_to_kernel_nofault`, `memstart_addr`, `arm64_use_ng_mappings`) stay
+  undefined and are patched in by `susfs_insmod` at load; the other ~123 imports
+  are normal exported symbols resolved by the kernel.
+* `susfs_insmod` (arm64, static, 54 KB) builds from the project's
+  `tools/susfs_insmod.c` with the kernel tree's Android clang and
+  `susfs-lkm/insmod_start.S`; `_start` disassembly verified (argc/argv -> main -> exit).
+* `build-susfs-lkm.sh` packs the flashable `SUSFS-LKM-rpi5-<date>.zip`
+  (KMI pinned `android17-6.18`) with the project's `pack_module.py`. Install-time
+  gating is only `KSU=true` + `arm64`. On-device load not yet tested.
+
 ## GitHub Actions
 
 * Run [46790157008](https://github.com/thecaticorn01/LineageOS-RaspberryPi5-BakaSU/actions/runs/46790157008):

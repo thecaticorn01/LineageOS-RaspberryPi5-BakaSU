@@ -8,6 +8,7 @@ name: Kernel (BakaSU / FinaSU)
 #                                       KonstaKANG's LineageOS 24.0 for the Pi 5
 #   * <Root>-kernel-rpi5-*-restore.zip  puts the previous kernel back
 #   * <Root>-manager.apk                root manager app
+#   * SUSFS-LKM-rpi5-*.zip              optional SUSFS, flashed as a KSU module
 #   * rpi5-kernel-<root>.tar.gz         device/brcm/rpi5-kernel layout for ROM builds
 # Releases are published for manual runs (release = true) and for pushed tags
 # named kernel-v*. Other pushes only build and test.
@@ -153,6 +154,20 @@ jobs:
           addon/build-addon-zip.sh out/rpi5-kernel dist "$NAME" "$ROOT_NAME"
           # Smoke-test the installer against a mock Pi 5 boot partition.
           addon/test-addon.sh "dist/$NAME.zip"
+
+      # SUSFS as a loadable KernelSU module (no kernel patch). Built against the
+      # kernel just compiled, so vermagic and CRCs match. The same zip is flashed
+      # in the BakaSU or FinaSU manager; it is independent of which root is used.
+      - name: Build SUSFS LKM module
+        run: |
+          susfs-lkm/build-susfs-lkm.sh -k "$WORK/kernel-src" -o dist
+          # Sanity: the .ko must carry our kernel's vermagic suffix and the
+          # ANDROID_GKI VFS namespace import.
+          Z=$(find dist -name "SUSFS-LKM-rpi5-*.zip" | head -1)
+          unzip -p "$Z" lib/susfs_guard_lkm-android17-6.18.ko > /tmp/susfs.ko
+          grep -a -q 'SMP preempt mod_unload modversions aarch64' /tmp/susfs.ko
+          grep -a -q 'ANDROID_GKI_VFS_internal' /tmp/susfs.ko
+          echo "SUSFS LKM module: $Z"
 
       - name: Checksums
         run: |

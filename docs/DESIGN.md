@@ -108,6 +108,18 @@ module signing key), so `build-kernel.sh` exports `Image`, DTBs, overlays and
 all `.ko` files together. `setup-source.sh` then replaces the whole content of
 `device/brcm/rpi5-kernel`.
 
+## SUSFS
+
+SUSFS is added as a **loadable kernel module**, not the classic kernel patch.
+simonpunk's `50_add_susfs` patch does not apply to this 6.18 kernel (20 failed
+hunks), and `CONFIG_KSU_SUSFS` would need that patch. The
+`inforcqb/susfs4ksu-for-lkm` port provides SUSFS as `susfs_guard_lkm.ko`
+instead, loaded by a KernelSU module at boot. See
+[../susfs-lkm/README.md](../susfs-lkm/README.md). It is built against our own
+kernel (Kleaf `kernel_module`), so vermagic and symbol CRCs match; one module
+works for both BakaSU and FinaSU and applies no rules until configured in the
+manager.
+
 ## Things to check first when bringing it up
 
 * **First LineageOS build.** LineageOS may require overlays or props the AOSP

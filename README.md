@@ -44,6 +44,8 @@ The fastest way to LineageOS 24.0 with BakaSU root on a Pi 5:
 
    Both are built for free by GitHub Actions (*Actions → Kernel (BakaSU / FinaSU)*).
 3. Flash it in recovery, reboot, and install the matching manager app.
+4. Optional: flash `SUSFS-LKM-rpi5-*.zip` (in the same release) as a module
+   in that manager to add [SUSFS](susfs-lkm/README.md) root hiding.
 
 Step-by-step instructions are in [addon/RELEASE_NOTES.md](addon/RELEASE_NOTES.md).
 KonstaKANG asks that his builds not be mirrored, so this repo never

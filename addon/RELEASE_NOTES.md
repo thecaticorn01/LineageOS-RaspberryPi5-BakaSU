@@ -19,7 +19,24 @@ Flash **`@ROOT@-kernel-rpi5-<date>-restore.zip`** the same way. It restores the 
 * **Manager says "Not installed".** Check *Settings → About tablet → Android version → Kernel version*. Our kernels show `6.18.62-g6a08ef0fe6e1-dirty-v8-16k`. If you see something else, the add-on wasn't applied; flash it again. If you see that, make sure the manager is the APK from this release. FinaSU add-ons built before 2026-12-02 had this bug (the kernel didn't trust the FinaSU manager); flash a newer one directly over it.
 * **Flashing a newer add-on over an older one is fine.** The installer sees the root kernel already installed and keeps the original LineageOS kernel backup, so the restore zip still brings back the stock kernel.
 
+### SUSFS (optional)
+
+SUSFS hides root traces from apps that look for them. It ships here as a
+**loadable kernel module** (no extra kernel needed), in this release as
+`SUSFS-LKM-rpi5-<date>.zip`.
+
+1. Install @ROOT@ as above and reboot.
+2. In the @ROOT@ manager, open **Modules → Install from storage** and pick
+   `SUSFS-LKM-rpi5-<date>.zip`, then reboot.
+3. The module card shows `✅ loaded | kernel ...`. Configure SUSFS rules from
+   the @ROOT@ manager's SUSFS section.
+
+The module is the same for @ROOT@ and @OTHER@ (it is built against this
+kernel). It is loader-only: it applies no rules by itself. To remove it,
+disable it in the manager and reboot.
+
 ### Notes
+
 
 * Use one root solution at a time (@ROOT@ *or* @OTHER@): each add-on replaces the kernel. To switch, just flash the other add-on (and install its manager app); the original kernel backup is kept.
 * After updating LineageOS with an OTA, flash the add-on again; OTAs replace the kernel.
@@ -33,5 +50,6 @@ Flash **`@ROOT@-kernel-rpi5-<date>-restore.zip`** the same way. It restores the 
 | `@ROOT@-kernel-rpi5-<date>.zip` | recovery add-on: installs the @ROOT@ kernel |
 | `@ROOT@-kernel-rpi5-<date>-restore.zip` | recovery add-on: restores the previous kernel |
 | `@ROOT@-manager.apk` | @ROOT@ manager app, from the @ROOT@ releases |
+| `SUSFS-LKM-rpi5-<date>.zip` | optional SUSFS, flashed as a @ROOT@ module |
 | `rpi5-kernel-@ROOTLC@.tar.gz` | kernel files for building the ROM from source (`device/brcm/rpi5-kernel`) |
 | `SHA256SUMS` | checksums |

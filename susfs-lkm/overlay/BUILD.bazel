@@ -1,0 +1,22 @@
+load("//build/kernel/kleaf:kernel.bzl", "kernel_module")
+
+# SUSFS as a loadable kernel module (inforcqb/susfs4ksu-for-lkm), built against
+# our RPi5 kernel so its vermagic suffix and symbol CRCs match. The module
+# resolves KernelSU and most kernel symbols at run time (KallRecon/HooKern +
+# the susfs_insmod loader), so one build loads on the stock, BakaSU and FinaSU
+# kernels alike. Build with --debug_modpost_warn: the module intentionally
+# ships a handful of unresolved symbols (mnt_id_xa, saved_boot_config, ...)
+# that susfs_insmod patches from kallsyms before init_module.
+kernel_module(
+    name = "susfs_guard_lkm",
+    srcs = glob([
+        "**/*.c",
+        "**/*.h",
+        "**/*.S",
+        "Makefile",
+        "**/Makefile",
+    ]),
+    outs = ["susfs_guard_lkm.ko"],
+    kernel_build = "//common:rpi5",
+    visibility = ["//visibility:public"],
+)
