@@ -140,8 +140,44 @@ grep -q 'drivers/kernelsu/Kconfig' "$KDIR/drivers/Kconfig" || \
   sed -i '/^endmenu/i source "drivers/kernelsu/Kconfig"\n' "$KDIR/drivers/Kconfig"
 echo "[+] Wired into drivers/Makefile and drivers/Kconfig"
 
+# FinaSU's NoMount VFS path-redirection driver, built INTO the kernel
+# (CONFIG_NOMOUNT=y). FinaSU's manager drives it as the "Built-in (VFS)" Folk
+# Mount provider. Built-in (not an LKM) it needs no per-KMI prebuilt .ko and no
+# module load, so it sidesteps both the "kernel version could not be matched"
+# failure and the module-namespace import that LKMs trip over on this ACK. The
+# source ships in the same FinaSU repo (userspace/nomount), so it tracks the
+# same ref as the KernelSU side.
+if [ "$VARIANT" = finasu ]; then
+  NM_SRC="$KSU/userspace/nomount/kernel/src"
+  if [ -d "$NM_SRC" ]; then
+    NM_DST="$KDIR/drivers/nomount"
+    rm -rf "$NM_DST"; mkdir -p "$NM_DST"
+    cp -aL "$NM_SRC/." "$NM_DST/"
+    grep -q 'CONFIG_NOMOUNT' "$KDIR/drivers/Makefile" || \
+      printf '\nobj-$(CONFIG_NOMOUNT) += nomount/\n' >> "$KDIR/drivers/Makefile"
+    grep -q 'drivers/nomount/Kconfig' "$KDIR/drivers/Kconfig" || \
+      sed -i '/^endmenu/i source "drivers/nomount/Kconfig"\n' "$KDIR/drivers/Kconfig"
+    echo "[+] FinaSU NoMount VFS driver vendored into drivers/nomount (built-in)"
+  else
+    echo "[!] FinaSU NoMount source not found at $NM_SRC; skipping built-in NoMount" >&2
+  fi
+fi
+
 DEFCONFIG="$KDIR/arch/arm64/configs/android_rpi5_defconfig"
 sed -i '/^CONFIG_KSU[_=]/d; /^# CONFIG_KSU[_ ]/d' "$DEFCONFIG"
+# Give the kernel a GKI-style release string so KernelSU-family tools can parse a
+# KMI (androidNN-X.YY) from `uname -r`. The stock raspberry-vanilla string
+# (6.18.62-...-v8-16k) carries no "androidNN" token, which is why FinaSU NoMount
+# reports "kernel version could not be matched" and other per-KMI assets fail.
+# setlocalversion always folds CONFIG_LOCALVERSION into the release string, so
+# putting android17 there guarantees the KMI android17-6.18 is parseable. Turning
+# off LOCALVERSION_AUTO (with --config=stamp dropped in build-kernel.sh) keeps the
+# build git hash and "-dirty" out of the string.
+sed -i 's/^CONFIG_LOCALVERSION="-v8-16k"/CONFIG_LOCALVERSION="-android17-v8-16k"/' "$DEFCONFIG"
+sed -i 's/^CONFIG_LOCALVERSION_AUTO=y/# CONFIG_LOCALVERSION_AUTO is not set/' "$DEFCONFIG"
+grep -q '^CONFIG_LOCALVERSION="-android17-v8-16k"$' "$DEFCONFIG" || {
+  echo "[!] could not set android17 CONFIG_LOCALVERSION in $(basename "$DEFCONFIG")" >&2; exit 1; }
+echo "[+] Kernel release string set to GKI-style -android17- (KMI android17-6.18)"
 cat "$HERE/$VARIANT.config" >> "$DEFCONFIG"
 echo "[+] Enabled $NAME in $(basename "$DEFCONFIG")"
 

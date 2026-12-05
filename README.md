@@ -16,6 +16,7 @@ This repository adds:
 | **LineageOS device** | `lineage_rpi5` product on top of `android_device_brcm_rpi5` (wifi-only tablet config, LineageOS apps/settings/updater) |
 | **Recovery** | LineageOS recovery as `ramdisk-recovery.img` in the boot partition, reachable from Android (*Reboot → Recovery*), with `adb reboot recovery`, or with GPIO21 held low at power-on |
 | **Root manager** | `vendor/bakasu`, which can bundle the BakaSU manager app into the ROM |
+| **NoMount (FinaSU)** | FinaSU's NoMount VFS driver compiled into the kernel (`CONFIG_NOMOUNT=y`), so its *Built-in (VFS)* module injection works without a per-kernel download |
 | **Build system** | A pinned local manifest, patches for `device/brcm/rpi5` and `build/soong`, and scripts for kernel, source setup, ROM build and SD image |
 
 > **Status:** The **kernel with BakaSU has been built** with this repo's scripts
@@ -46,6 +47,11 @@ The fastest way to LineageOS 24.0 with BakaSU root on a Pi 5:
 3. Flash it in recovery, reboot, and install the matching manager app.
 4. Optional: flash `SUSFS-LKM-rpi5-*.zip` (in the same release) as a module
    in that manager to add [SUSFS](susfs-lkm/README.md) root hiding.
+
+The kernel reports `6.18.62-android17-v8-16k`, a GKI-style string so root
+managers can match it (KMI `android17-6.18`). FinaSU's NoMount driver is built
+in. SUSFS on 6.18 is experimental (loadable module only; upstream has no native
+6.18 patch yet) — see [susfs-lkm/README.md](susfs-lkm/README.md).
 
 Step-by-step instructions are in [addon/RELEASE_NOTES.md](addon/RELEASE_NOTES.md).
 KonstaKANG asks that his builds not be mirrored, so this repo never

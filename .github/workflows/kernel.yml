@@ -138,6 +138,26 @@ jobs:
           sha256sum Image bcm2712*.dtb config > SHA256SUMS
           VERSION=$(grep -a -m1 -o 'Linux version [^ ]*' Image | cut -d' ' -f3)
           echo "KVER=$VERSION" >> "$GITHUB_ENV"
+          # KMI identifier: uname must carry an androidNN token, otherwise FinaSU
+          # NoMount reports "kernel version could not be matched" and other
+          # per-KMI assets/root apps fail to resolve a KMI.
+          case "$VERSION" in
+            *-android17-*) echo "Kernel release $VERSION -> KMI android17-6.18" ;;
+            *) echo "::error::kernel release '$VERSION' has no android17 KMI token"; exit 1 ;;
+          esac
+          case "$VERSION" in
+            *dirty*|*+*) echo "::warning::kernel release is not clean: $VERSION" ;;
+          esac
+          # FinaSU NoMount must be compiled INTO the kernel (driver_kind=builtin),
+          # so the manager's Built-in (VFS) Folk Mount needs no per-KMI module.
+          if [ "$ROOT" = finasu ]; then
+            grep -x 'CONFIG_NOMOUNT=y' config || { echo "::error::CONFIG_NOMOUNT not built in"; exit 1; }
+            if grep -a -q 'nomount' Image || grep -qiE 'nomount|nm_key_type|nm_handle' System.map; then
+              echo "NoMount VFS driver is built into the kernel"
+            else
+              echo "::error::FinaSU kernel lacks the built-in NoMount driver"; exit 1
+            fi
+          fi
           mkdir -p "$GITHUB_WORKSPACE/dist"
           tar -C .. -czf "$GITHUB_WORKSPACE/dist/rpi5-kernel-$ROOT.tar.gz" rpi5-kernel
           {
@@ -146,6 +166,7 @@ jobs:
             echo "- $ROOT_NAME ref: \`$KSU_REF\`, kernel ref: \`$RPI_KERNEL_REV\`"
             echo "- $ROOT_NAME symbols linked: $n"
             echo "- Trusted manager certificate (sha256): \`$MANAGER_CERT_HASH\`"
+            [ "$ROOT" = finasu ] && echo "- NoMount VFS driver: built-in (CONFIG_NOMOUNT=y)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build recovery add-on zips

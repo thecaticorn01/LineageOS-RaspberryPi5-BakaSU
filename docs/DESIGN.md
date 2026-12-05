@@ -108,17 +108,63 @@ module signing key), so `build-kernel.sh` exports `Image`, DTBs, overlays and
 all `.ko` files together. `setup-source.sh` then replaces the whole content of
 `device/brcm/rpi5-kernel`.
 
+## Kernel identifier (KMI)
+
+KernelSU-family tools derive a *KMI* (`androidNN-X.YY`) from the kernel release
+string by matching the pattern `(\d+\.\d+)...(android\d+)`. The stock
+raspberry-vanilla release string is `6.18.62-...-v8-16k`, which has **no
+`androidNN` token**, so every KMI-keyed lookup fails:
+
+* FinaSU's NoMount shows *"the kernel version could not be matched to a NoMount
+  module"* (`ksud`'s `get_current_kmi()` returns an error);
+* per-KMI assets and some root apps report "kernel doesn't match".
+
+`integrate-ksu.sh` therefore sets `CONFIG_LOCALVERSION="-android17-v8-16k"` and
+turns off `CONFIG_LOCALVERSION_AUTO`, and `build-kernel.sh` drops
+`--config=stamp`. `scripts/setlocalversion` always folds `CONFIG_LOCALVERSION`
+into the release string (`${KERNELVERSION}${file_localversion}${config_localversion}...`),
+so the kernel now reports **`6.18.62-android17-v8-16k`**, which parses to the KMI
+**`android17-6.18`** (ACK branch `common-android17-6.18-lts`). Dropping the stamp
+and AUTO keeps the build git hash and `-dirty` out of the string.
+
+## NoMount (FinaSU only)
+
+FinaSU's "Built-in (VFS)" Folk Mount injects module files through the **NoMount**
+VFS path-redirection driver (`userspace/nomount/kernel/src/nomount.c`, GPL). That
+driver can be a per-KMI loadable module *or* compiled into the kernel
+(`CONFIG_NOMOUNT=y`); `ksud` reports `driver_kind=builtin` for the latter, which
+needs no KMI match and no downloaded `.ko`. Our build had neither, so the driver
+was absent and NoMount fell back to the slower built-in engine.
+
+`integrate-ksu.sh` now vendors that driver into `drivers/nomount/` and the FinaSU
+config fragment sets `CONFIG_NOMOUNT=y`, so it is **built into the kernel**. It
+registers a `nomount` key type at boot (hence `CONFIG_KEYS=y`), which the
+manager's probe (`keyctl` via that key type) answers -> *Ready*. Built-in also
+sidesteps the GKI VFS symbol-namespace import that trips loadable modules on this
+ACK, because namespace checks only apply to modules. The source lives in the same
+FinaSU repo as the KernelSU side, so it tracks the same ref. BakaSU has no NoMount.
+
 ## SUSFS
 
-SUSFS is added as a **loadable kernel module**, not the classic kernel patch.
-simonpunk's `50_add_susfs` patch does not apply to this 6.18 kernel (20 failed
-hunks), and `CONFIG_KSU_SUSFS` would need that patch. The
-`inforcqb/susfs4ksu-for-lkm` port provides SUSFS as `susfs_guard_lkm.ko`
-instead, loaded by a KernelSU module at boot. See
-[../susfs-lkm/README.md](../susfs-lkm/README.md). It is built against our own
-kernel (Kleaf `kernel_module`), so vermagic and symbol CRCs match; one module
-works for both BakaSU and FinaSU and applies no rules until configured in the
-manager.
+Both BakaSU and FinaSU vendor SUSFS in their KernelSU source
+(`CONFIG_KSU_SUSFS` + `SUS_PATH/SUS_MOUNT/SUS_KSTAT/SPOOF_UNAME/...`), but that
+**native** path depends on simonpunk's SUSFS kernel-tree patch being applied
+first (FinaSU: *"the SUSFS kernel implementation still has to be applied to the
+kernel tree"*; BakaSU fails the build if the hooks are missing). Upstream
+`susfs4ksu` currently tops out at **`gki-android16-6.12`** — there is **no
+`android17`/6.18 patch**, so native SUSFS cannot be enabled on this kernel yet
+(`CONFIG_KSU_SUSFS` stays off in both fragments).
+
+SUSFS is therefore shipped as a **loadable module** instead, via the
+`inforcqb/susfs4ksu-for-lkm` port, which does support 6.18+. It is built against
+our own kernel (Kleaf `kernel_module`), so vermagic and symbol CRCs match; one
+module works for both BakaSU and FinaSU and applies no rules until configured in
+the manager. See [../susfs-lkm/README.md](../susfs-lkm/README.md). The LKM does
+deep, layout-sensitive runtime symbol resolution (static-call LSM table, BTF), so
+it is the least robust piece here: if it fails to load, the loader writes the
+reason to `/data/adb/modules/susfs_guard_lkm/load.log` and, on a timeout,
+`/data/adb/susfsload_timeout_dmesg.log`. When upstream ships an `android17-6.18`
+SUSFS patch, switching to native `CONFIG_KSU_SUSFS` (no LKM) is preferable.
 
 ## Things to check first when bringing it up
 

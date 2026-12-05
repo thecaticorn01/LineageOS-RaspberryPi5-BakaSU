@@ -16,14 +16,25 @@ Flash **`@ROOT@-kernel-rpi5-<date>-restore.zip`** the same way. It restores the 
 
 ### Troubleshooting
 
-* **Manager says "Not installed".** Check *Settings → About tablet → Android version → Kernel version*. Our kernels show `6.18.62-g6a08ef0fe6e1-dirty-v8-16k`. If you see something else, the add-on wasn't applied; flash it again. If you see that, make sure the manager is the APK from this release. FinaSU add-ons built before 2026-12-02 had this bug (the kernel didn't trust the FinaSU manager); flash a newer one directly over it.
+* **Manager says "Not installed".** Check *Settings → About tablet → Android version → Kernel version*. Our kernels show `6.18.62-android17-v8-16k`. If you see something else, the add-on wasn't applied; flash it again. If you see that, make sure the manager is the APK from this release. FinaSU add-ons built before 2026-12-02 had this bug (the kernel didn't trust the FinaSU manager); flash a newer one directly over it.
 * **Flashing a newer add-on over an older one is fine.** The installer sees the root kernel already installed and keeps the original LineageOS kernel backup, so the restore zip still brings back the stock kernel.
+
+### NoMount (FinaSU only)
+
+FinaSU injects module files with its **NoMount** VFS driver. This kernel has that
+driver **built in**, so in the FinaSU manager, *NoMount → Driver* shows
+**Ready (kernel built-in)** with nothing to download. If a NoMount build for your
+exact kernel is missing it would say *"the kernel version could not be matched"*;
+the built-in driver avoids that entirely. (BakaSU has no NoMount; ignore this.)
 
 ### SUSFS (optional)
 
-SUSFS hides root traces from apps that look for them. It ships here as a
-**loadable kernel module** (no extra kernel needed), in this release as
-`SUSFS-LKM-rpi5-<date>.zip`.
+SUSFS hides root traces from apps that look for them. **This is experimental on
+this kernel.** Native in-kernel SUSFS (`CONFIG_KSU_SUSFS`) needs an upstream
+`susfs4ksu` kernel patch, and upstream currently has no patch for Android 17 /
+Linux 6.18 (it tops out at `android16-6.12`). SUSFS therefore ships only as a
+**loadable module** (`SUSFS-LKM-rpi5-<date>.zip`), via the 6.18-capable
+`susfs4ksu-for-lkm` port.
 
 1. Install @ROOT@ as above and reboot.
 2. In the @ROOT@ manager, open **Modules → Install from storage** and pick
@@ -31,9 +42,18 @@ SUSFS hides root traces from apps that look for them. It ships here as a
 3. The module card shows `✅ loaded | kernel ...`. Configure SUSFS rules from
    the @ROOT@ manager's SUSFS section.
 
-The module is the same for @ROOT@ and @OTHER@ (it is built against this
-kernel). It is loader-only: it applies no rules by itself. To remove it,
-disable it in the manager and reboot.
+The module is the same for @ROOT@ and @OTHER@ (it is built against this kernel).
+It is loader-only: it applies no rules by itself. To remove it, disable it in the
+manager and reboot.
+
+**If the card shows `❌`** (failed to load), the loader records exactly why.
+With a file manager (as root) or `adb`, grab:
+
+* `/data/adb/modules/susfs_guard_lkm/load.log`
+* `/data/adb/susfsload_timeout_dmesg.log` (only if it timed out)
+
+Open an issue with those two files attached. The kernel, @ROOT@ and the rest of
+the add-on are unaffected if SUSFS does not load.
 
 ### Notes
 

@@ -58,7 +58,11 @@ git -C common clean -fdq
 "$HERE/integrate-ksu.sh" "$WORK/common" "$ROOT_SOLUTION" ${KSU_REF:+"$KSU_REF"}
 
 echo "[+] Building //common:rpi5 with Kleaf"
-tools/bazel build --config=fast --config=stamp //common:rpi5
+# No --config=stamp: the stamp injects the build git hash and "-dirty" into the
+# kernel release string (e.g. 6.18.62-g<sha>-dirty-v8-16k). integrate-ksu.sh sets
+# a clean GKI-style CONFIG_LOCALVERSION ("-android17-v8-16k") instead, so uname
+# parses to the KMI android17-6.18 that KernelSU-family tools expect.
+tools/bazel build --config=fast //common:rpi5
 
 BIN="$WORK/bazel-bin/common/rpi5"
 echo "[+] Exporting to $OUT"

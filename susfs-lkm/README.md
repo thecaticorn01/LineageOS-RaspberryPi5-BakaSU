@@ -2,13 +2,25 @@
 
 [SUSFS](https://gitlab.com/simonpunk/susfs4ksu) hides common root traces
 (mounts, paths, kstat, `uname`, bootconfig, ...). Its classic form is a large
-kernel patch that enables `CONFIG_KSU_SUSFS`. That patch does **not** apply
-cleanly to the Raspberry Pi 6.18 kernel (20 failed hunks), so this project uses
-the **loadable-module** port instead:
+kernel patch that enables `CONFIG_KSU_SUSFS`. Both BakaSU and FinaSU vendor the
+KernelSU side of that interface, but it needs simonpunk's SUSFS kernel-tree patch
+applied first — and upstream `susfs4ksu` currently has **no Android 17 / Linux
+6.18 patch** (its newest branch is `gki-android16-6.12`). So native in-kernel
+SUSFS cannot be enabled on this kernel yet.
+
+Until it can, SUSFS ships as a **loadable module** via the 6.18-capable
 [inforcqb/susfs4ksu-for-lkm](https://github.com/inforcqb/susfs4ksu-for-lkm)
-(GPL-2.0). It provides SUSFS as `susfs_guard_lkm.ko`, loaded at boot by a
+(GPL-2.0) port. It provides SUSFS as `susfs_guard_lkm.ko`, loaded at boot by a
 KernelSU module — no kernel patch, and the same module works with both BakaSU
 and FinaSU.
+
+> **Experimental.** The LKM does deep, kernel-layout-sensitive runtime symbol
+> resolution (static-call LSM table, BTF), so it is the part most likely to fail
+> to load on a given build. If the module card shows `❌`, the loader records the
+> reason in `/data/adb/modules/susfs_guard_lkm/load.log` (and, on a timeout,
+> `/data/adb/susfsload_timeout_dmesg.log`); attach those to an issue. Nothing else
+> in the add-on depends on SUSFS loading. When upstream ships a 6.18 patch,
+> native `CONFIG_KSU_SUSFS` (no LKM) is the better route.
 
 ## How it is built
 
