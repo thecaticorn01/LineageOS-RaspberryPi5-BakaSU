@@ -170,11 +170,11 @@ sed -i '/^CONFIG_KSU[_=]/d; /^# CONFIG_KSU[_ ]/d' "$DEFCONFIG"
 # (6.18.62-...-v8-16k) carries no "androidNN" token, which is why FinaSU NoMount
 # reports "kernel version could not be matched" and other per-KMI assets fail.
 # setlocalversion always folds CONFIG_LOCALVERSION into the release string, so
-# putting android17 there guarantees the KMI android17-6.18 is parseable. Turning
-# off LOCALVERSION_AUTO (with --config=stamp dropped in build-kernel.sh) keeps the
-# build git hash and "-dirty" out of the string.
+# putting android17 there makes the KMI android17-6.18 parseable regardless of the
+# build git hash the --config=stamp prefix adds (6.18.62-g<sha>-...-android17-v8-16k
+# still parses). LOCALVERSION_AUTO / CONFIG_MODULE_SCMVERSION are left as the
+# defconfig has them, or Kleaf's check_defconfig fails the build.
 sed -i 's/^CONFIG_LOCALVERSION="-v8-16k"/CONFIG_LOCALVERSION="-android17-v8-16k"/' "$DEFCONFIG"
-sed -i 's/^CONFIG_LOCALVERSION_AUTO=y/# CONFIG_LOCALVERSION_AUTO is not set/' "$DEFCONFIG"
 grep -q '^CONFIG_LOCALVERSION="-android17-v8-16k"$' "$DEFCONFIG" || {
   echo "[!] could not set android17 CONFIG_LOCALVERSION in $(basename "$DEFCONFIG")" >&2; exit 1; }
 echo "[+] Kernel release string set to GKI-style -android17- (KMI android17-6.18)"
